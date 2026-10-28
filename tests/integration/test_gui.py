@@ -1768,3 +1768,154 @@ def test_the_accounts_legend_tooltip_is_readable(qapp, qtbot, theme_name: str) -
     finally:
         QToolTip.hideText()
         qapp.setStyleSheet(previous)
+
+
+# --------------------------------------------------------------------------- #
+# Tax fit column and the Taxes settings
+# --------------------------------------------------------------------------- #
+
+
+def _margin_gic_window(qtbot, **kwargs) -> MainWindow:
+    """The fixture portfolio with its GIC held in a Margin account.
+
+    The fixture files it under an account typed "GIC", whose tax treatment is
+    unknown, so no after-tax comparison would be made for it.
+    """
+    from dataclasses import replace as dc_replace
+
+    (person,) = _people()
+    accounts = tuple(
+        dc_replace(a, account_type=AccountType.MARGIN) if a.id == "qt-gic-ramin" else a
+        for a in person.accounts
+    )
+    window = MainWindow(
+        people=(dc_replace(person, accounts=accounts),),
+        provider=PROVIDER,
+        autostart=_FakeAutostart(),
+        **kwargs,
+    )
+    qtbot.addWidget(window)
+    return window
+
+
+def test_tax_fit_column_without_a_bracket_shows_kinds_only(qtbot) -> None:
+    window = _window(qtbot)
+    table = window.dashboard.table
+    assert table.horizontalHeaderItem(11).text() == "Tax fit"
+    texts = {table.item(r, 0).text(): table.item(r, 11).text() for r in range(table.rowCount())}
+    assert texts["GIC-OAKEN-2027"] == "GIC"  # no income range chosen yet
+    assert "·" not in "".join(t for s, t in texts.items() if not s.startswith("CASH"))
+
+
+def test_choosing_an_income_range_fills_in_priorities(qtbot) -> None:
+    window = _margin_gic_window(qtbot)
+    window.set_tax_bracket("ramin", "on2026-258482")
+    table = window.dashboard.table
+    texts = {table.item(r, 0).text(): table.item(r, 11).text() for r in range(table.rowCount())}
+    assert texts["GIC-OAKEN-2027"].startswith("GIC · Cdn div > ")
+    assert any(t.endswith(("High", "Medium", "Low", "RRSP")) for t in texts.values())
+
+
+def test_clearing_the_income_range_removes_priorities(qtbot) -> None:
+    window = _window(qtbot)
+    window.set_tax_bracket("ramin", "on2026-258482")
+    window.set_tax_bracket("ramin", None)
+    table = window.dashboard.table
+    assert all("High" not in table.item(r, 11).text() for r in range(table.rowCount()))
+
+
+def test_tax_fit_tooltip_hides_dollars_in_private_mode(qtbot) -> None:
+    window = _margin_gic_window(qtbot)
+    window.set_tax_bracket("ramin", "on2026-117045")
+    table = window.dashboard.table
+    row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == "GIC-OAKEN-2027")
+    assert "≈ $" in table.item(row, 11).toolTip()
+    window.set_private(True)
+    row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == "GIC-OAKEN-2027")
+    assert "≈ $" not in table.item(row, 11).toolTip()
+
+
+def test_tax_fit_sorts_most_worth_sheltering_first(qtbot) -> None:
+    window = _window(qtbot)
+    window.set_tax_bracket("ramin", "on2026-258482")
+    table = window.dashboard.table
+    table.horizontalHeader().sectionClicked.emit(11)
+    first = table.item(0, 11).text()
+    assert "High" in first or first.startswith("GIC")
+
+
+def test_settings_has_an_income_picker_per_person(qtbot) -> None:
+    window = _window(qtbot)
+    dialog = window.open_settings()
+    assert set(dialog.tax_pickers) == {"ramin"}
+    picker = dialog.tax_pickers["ramin"]
+    assert picker.currentText() == "Not set"
+    assert picker.count() == 12  # "Not set" + 11 Ontario 2026 brackets
+    assert picker.itemText(11) == "Over $258,482"
+
+
+def test_picking_an_income_range_in_settings_applies_it(qtbot) -> None:
+    window = _margin_gic_window(qtbot)
+    dialog = window.open_settings()
+    picker = dialog.tax_pickers["ramin"]
+    picker.setCurrentIndex(picker.findData("on2026-258482"))
+    table = window.dashboard.table
+    texts = [table.item(r, 11).text() for r in range(table.rowCount())]
+    assert any(t.startswith("GIC · Cdn div > ") for t in texts)
+    # Reopening shows the saved choice, not "Not set".
+    assert window.open_settings().tax_pickers["ramin"].currentData() == "on2026-258482"
+
+
+def test_income_range_is_saved_and_restored(qtbot, tmp_path) -> None:
+    from moneytor.persistence.preferences import PreferencesStore
+
+    store = PreferencesStore(tmp_path / "preferences.json")
+    first = MainWindow(
+        people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
+    )
+    qtbot.addWidget(first)
+    first.set_tax_bracket("ramin", "on2026-117045")
+
+    again = MainWindow(
+        people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
+    )
+    qtbot.addWidget(again)
+    assert again.open_settings().tax_pickers["ramin"].currentData() == "on2026-117045"
+
+
+def test_a_failed_save_is_reported_but_still_applied(qtbot, tmp_path) -> None:
+    from moneytor.persistence.preferences import PreferencesStore
+
+    class _Broken(PreferencesStore):
+        def save(self, preferences) -> None:
+            raise OSError("read-only disk")
+
+    window = _margin_gic_window(qtbot, preferences=_Broken(tmp_path / "p.json"))
+    dialog = window.open_settings()
+    window.set_tax_bracket("ramin", "on2026-117045")
+    assert "Couldn't save" in dialog._error.text()
+    table = window.dashboard.table
+    assert any(table.item(r, 11).text().startswith("GIC · ") for r in range(table.rowCount()))
+
+
+def test_an_outdated_saved_bracket_is_ignored(qtbot, tmp_path) -> None:
+    # A key from an older rate table must not crash or mis-price anything.
+    from moneytor.persistence.preferences import Preferences, PreferencesStore
+
+    store = PreferencesStore(tmp_path / "p.json")
+    store.save(Preferences(tax_brackets={"ramin": "on2019-retired-key"}))
+    window = MainWindow(
+        people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
+    )
+    qtbot.addWidget(window)
+    table = window.dashboard.table
+    assert all("High" not in table.item(r, 11).text() for r in range(table.rowCount()))
+
+
+def test_a_gic_in_an_account_of_unknown_type_says_why_there_is_no_comparison(qtbot) -> None:
+    window = _window(qtbot)  # the fixture's GIC sits in an account typed "GIC"
+    window.set_tax_bracket("ramin", "on2026-117045")
+    table = window.dashboard.table
+    row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == "GIC-OAKEN-2027")
+    assert table.item(row, 11).text() == "GIC"
+    assert "account type is unknown" in table.item(row, 11).toolTip()

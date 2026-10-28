@@ -30,9 +30,9 @@ dashboard with charts and exportable reports.
 | --- | --- |
 | **KPI cards** (left) | Total value, annual dividends, GIC interest, income, holdings count, top position |
 | **Charts** (center) | Two panels, each switching independently between holdings and sectors |
-| **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, and a pie of which account types hold it |
+| **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, a pie of which account types hold it, and its tax fit |
 | **Sidebar** (left) | Toggle people and accounts on and off |
-| **⚙ Settings** (top right) | Theme, private mode, start at login, export |
+| **⚙ Settings** (top right) | Theme, private mode, start at login, income range for taxes, export |
 
 ### Reading the numbers
 
@@ -64,6 +64,30 @@ Each row's pie shows how that holding splits across account types, by value:
 - Hover a pie for the exact split; hover the column header for the key
 - Click the header to group rows by their main account type
 - It follows the sidebar — untick an account and the pies update
+
+### The Tax fit column
+
+How each holding's income is taxed, and how much a registered account
+(TFSA, RRSP, FHSA) would save on it.
+
+- **Set it up:** ⚙ Settings → **Taxes** → pick each person's taxable income
+  range. Until you do, the column only names the kind of income
+- **What it shows:**
+  - `Cdn dividend · High` — the kind of income, and how much sheltering it is
+    worth: **High** (saves 1%+ of its value a year), **Medium** (0.4%+), **Low**
+  - `US dividend · High · RRSP` — US dividends lose 15% everywhere except an RRSP
+  - `GIC · Cdn div > 2.28%` — the Canadian dividend yield that would beat this
+    GIC after tax, **in the account it's held in**
+  - `Yield unknown` — the broker didn't send a dividend yield (most
+    Wealthsimple holdings, for now)
+- **Hover** for the reasoning: the yearly tax in each account type, and the
+  estimated tax as held today. Private mode hides the dollar amounts
+- **Each person's own range applies to their accounts.** Tax rates are Ontario
+  2026, federal + provincial
+- **It prices income only** (interest, dividends). Capital gains depend on
+  future growth and when you sell, so they're explained, not estimated
+- The choice is saved in `.cache/preferences.json`. Background:
+  [Which account for which investment](docs/research/which-account-for-which-investment.md)
 
 ### Why are the numbers hidden behind `••••••`?
 

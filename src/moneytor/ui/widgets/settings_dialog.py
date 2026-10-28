@@ -18,10 +18,14 @@ written) snaps the control back without the dialog needing to know why.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -29,6 +33,17 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from moneytor.tax.rates import ONTARIO_2026
+
+
+@dataclass(frozen=True)
+class TaxPerson:
+    """A row in the Taxes section: who, and the income range they've chosen."""
+
+    person_id: str
+    name: str
+    bracket_key: str | None
 
 
 class SettingsDialog(QDialog):
@@ -38,6 +53,8 @@ class SettingsDialog(QDialog):
     themeToggleRequested = Signal()  # user asked to switch dark <-> light
     exportRequested = Signal()  # user asked to write a report
     launchAtLoginRequested = Signal(bool)  # user ticked/unticked start at login
+    # A person's income range changed: (person id, bracket key or None).
+    taxBracketRequested = Signal(str, object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -47,6 +64,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("MoneyTor settings")
         self.setModal(True)
         self.setMinimumWidth(460)
+        self.tax_pickers: dict[str, QComboBox] = {}
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(20, 20, 20, 20)
@@ -55,6 +73,7 @@ class SettingsDialog(QDialog):
         outer.addWidget(self._build_appearance())
         outer.addWidget(self._build_privacy())
         outer.addWidget(self._build_startup())
+        outer.addWidget(self._build_taxes())
         outer.addWidget(self._build_data())
 
         self._error = QLabel("")
@@ -84,6 +103,7 @@ class SettingsDialog(QDialog):
         launch_at_login: bool,
         launch_supported: bool,
         launch_note: str,
+        tax_people: Sequence[TaxPerson] = (),
     ) -> None:
         """Render the dialog from the window's current state.
 
@@ -97,6 +117,7 @@ class SettingsDialog(QDialog):
         self._launch_note.setText(launch_note)
         self._theme_value.setText(theme_name)
         self.theme_button.setText(f"Switch to {other_theme_name}")
+        self._sync_taxes(tax_people)
 
     def show_error(self, message: str) -> None:
         """Surface a failed change inline rather than in another popup."""
@@ -154,6 +175,61 @@ class SettingsDialog(QDialog):
         self._launch_note.setWordWrap(True)
         layout.addWidget(self._launch_note)
         return section
+
+    def _build_taxes(self) -> QWidget:
+        section, layout = _section("Taxes")
+        note = QLabel(
+            f"Your taxable income range, used by the Tax fit column. Rates are "
+            f"{ONTARIO_2026.name} (federal + provincial). Each person's own range "
+            f"applies to their accounts."
+        )
+        note.setObjectName("SettingsNote")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._tax_rows = QVBoxLayout()
+        self._tax_rows.setSpacing(6)
+        layout.addLayout(self._tax_rows)
+        self._tax_empty = QLabel("Load a portfolio to set income ranges.")
+        self._tax_empty.setObjectName("SettingsNote")
+        layout.addWidget(self._tax_empty)
+        return section
+
+    def _sync_taxes(self, people: Sequence[TaxPerson]) -> None:
+        """One income-range picker per person; rebuilt only when people change."""
+        ids = tuple(p.person_id for p in people)
+        if ids != tuple(self.tax_pickers):
+            while self._tax_rows.count():
+                item = self._tax_rows.takeAt(0)
+                widget = item.widget() if item is not None else None
+                if widget is not None:
+                    widget.deleteLater()
+            self.tax_pickers = {}
+            for person in people:
+                self._tax_rows.addWidget(self._tax_row(person))
+        for person in people:
+            picker = self.tax_pickers[person.person_id]
+            with QSignalBlocker(picker):
+                picker.setCurrentIndex(max(picker.findData(person.bracket_key), 0))
+        self._tax_empty.setVisible(not people)
+
+    def _tax_row(self, person: TaxPerson) -> QWidget:
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(QLabel(person.name), stretch=1)
+        picker = QComboBox()
+        picker.addItem("Not set", None)
+        for bracket in ONTARIO_2026.brackets:
+            picker.addItem(bracket.label, bracket.key)
+        person_id = person.person_id
+        picker.currentIndexChanged.connect(
+            lambda _i, pid=person_id, box=picker: self.taxBracketRequested.emit(
+                pid, box.currentData()
+            )
+        )
+        self.tax_pickers[person_id] = picker
+        layout.addWidget(picker)
+        return row
 
     def _build_data(self) -> QWidget:
         section, layout = _section("Data")

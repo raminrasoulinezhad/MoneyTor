@@ -91,6 +91,9 @@ class UnifiedHolding:
     # The merged market value held in each account type, in the snapshot's
     # display currency. Sums to total_market_value (before rounding).
     value_by_account_type: Mapping[AccountType, Money] = field(default_factory=dict)
+    # The same value split by (person id, account type): tax is personal, so
+    # the tax model needs to know whose account each part sits in.
+    value_by_holder: Mapping[tuple[str, AccountType], Money] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

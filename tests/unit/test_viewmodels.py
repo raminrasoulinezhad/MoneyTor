@@ -680,3 +680,51 @@ def test_52_week_gap_for_a_penny_stock_is_not_rounded_to_the_cent() -> None:
         Decimal("0.4999") * Decimal("1.376")
     )
     assert _high_52w_pct(unified, _FX) == exact  # 27.31%, not 27.54% via 0.69
+
+
+# --------------------------------------------------------------------------- #
+# Tax fit: each person's income range applies to their own holdings
+# --------------------------------------------------------------------------- #
+
+
+def test_each_person_is_taxed_at_their_own_range() -> None:
+    from moneytor.tax.fit import Priority
+    from moneytor.tax.rates import ONTARIO_2026
+
+    def person(pid: str, name: str) -> Person:
+        stock = Holding(
+            symbol=f"DIV{pid.upper()}",
+            exchange="TSX",
+            asset_class=AssetClass.EQUITY,
+            quantity=Decimal("100"),
+            book_value=Money.of("10000", Currency.CAD),
+            market_value=Money.of("10000", Currency.CAD),
+            dividend_yield=Decimal("0.04"),
+        )
+        account = Account(
+            id=f"m-{pid}",
+            person_id=pid,
+            institution=Institution.QUESTRADE,
+            account_type=AccountType.MARGIN,
+            cash=Money.zero(Currency.CAD),
+            holdings=(stock,),
+        )
+        return Person(id=pid, name=name, accounts=(account,))
+
+    brackets = {
+        "high": ONTARIO_2026.get("on2026-258482"),
+        "low": ONTARIO_2026.get("on2026-58523"),
+    }
+    vm = view_model_for(
+        (person("high", "Alex"), person("low", "Sam")), Currency.CAD, _FX, tax_brackets=brackets
+    )
+    fits = {r.symbol: r.tax_fit for r in vm.rows}
+    assert fits["DIVHIGH"].priority is Priority.HIGH  # 4% x 39.34%
+    assert fits["DIVLOW"].priority is Priority.LOW  # 4% x 6.39%
+    assert fits["DIVHIGH"].holder == "Alex"
+
+
+def test_rows_carry_a_tax_fit_even_without_brackets() -> None:
+    vm = view_model_for(_people(), CAD, PROVIDER)
+    assert all(r.tax_fit is not None for r in vm.rows)
+    assert all(r.tax_fit.priority is None for r in vm.rows)

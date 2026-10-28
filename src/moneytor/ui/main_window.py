@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -38,7 +39,9 @@ from moneytor.domain.enums import Currency
 from moneytor.domain.models import Person
 from moneytor.fx.errors import FxError
 from moneytor.fx.provider import FxProvider
+from moneytor.persistence.preferences import Preferences, PreferencesStore
 from moneytor.reporting import build_report, render_markdown, write_pdf
+from moneytor.tax.rates import ONTARIO_2026, TaxBracket
 from moneytor.ui.theme import Theme, stylesheet_for, tokens_for
 from moneytor.ui.viewmodels import SidebarModel, view_model_for
 from moneytor.ui.views.dashboard import DashboardView
@@ -46,7 +49,7 @@ from moneytor.ui.widgets.banner import ErrorBanner
 from moneytor.ui.widgets.kpi_panel import KpiPanel
 from moneytor.ui.widgets.lock_screen import LockScreen
 from moneytor.ui.widgets.progress_bar import FetchProgressBar
-from moneytor.ui.widgets.settings_dialog import SettingsDialog
+from moneytor.ui.widgets.settings_dialog import SettingsDialog, TaxPerson
 from moneytor.ui.widgets.sidebar import SIDEBAR_WIDTH, Sidebar
 from moneytor.ui.workers import FetchWorker
 
@@ -55,6 +58,9 @@ Clock = Callable[[], str]
 
 _THEME_NAMES = {Theme.DARK: "Dark", Theme.LIGHT: "Light"}
 _LAUNCH_NOTE = "MoneyTor will start automatically the next time you sign in to this computer."
+
+
+_LOG = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
@@ -79,6 +85,7 @@ class MainWindow(QMainWindow):
         clock: Clock | None = None,
         autostart: Autostart | None = None,
         asset_map: AssetMap | None = None,
+        preferences: PreferencesStore | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -111,6 +118,10 @@ class MainWindow(QMainWindow):
         self._autostart = autostart if autostart is not None else autostart_for()
         # Which differently-named tickers are one company (CCO + CCJ).
         self._asset_map = asset_map
+        # Saved choices (the tax brackets). Without a store they live only as
+        # long as the window, which is what tests want.
+        self._preferences_store = preferences
+        self._preferences = preferences.load() if preferences is not None else Preferences()
         self._settings_dialog: SettingsDialog | None = None
 
         self._build_toolbar()
@@ -299,6 +310,7 @@ class MainWindow(QMainWindow):
             self._provider,
             self._selected_ids,
             asset_map=self._asset_map,
+            tax_brackets=self._tax_brackets(),
         )
         self.kpi_panel.set_kpis(view_model.kpis)
         self.dashboard.set_view_model(view_model)
@@ -400,7 +412,36 @@ class MainWindow(QMainWindow):
         dialog.themeToggleRequested.connect(self.toggle_theme)
         dialog.exportRequested.connect(self._on_export)
         dialog.launchAtLoginRequested.connect(self._on_launch_at_login_requested)
+        dialog.taxBracketRequested.connect(self.set_tax_bracket)
         return dialog
+
+    def set_tax_bracket(self, person_id: str, bracket_key: object) -> None:
+        """Record ``person_id``'s income range (a bracket key, or None to clear).
+
+        Saved straight away, then the table is re-rendered so the Tax fit column
+        reflects it. A failed save is shown in Settings; the choice still
+        applies for this session.
+        """
+        key = bracket_key if isinstance(bracket_key, str) else None
+        self._preferences = self._preferences.with_tax_bracket(person_id, key)
+        if self._preferences_store is not None:
+            try:
+                self._preferences_store.save(self._preferences)
+            except OSError as exc:
+                _LOG.warning("Could not save preferences: %s", exc)
+                if self._settings_dialog is not None:
+                    self._settings_dialog.show_error(
+                        "Couldn't save your income range; it applies until you close MoneyTor."
+                    )
+        self.refresh()
+
+    def _tax_brackets(self) -> dict[str, TaxBracket]:
+        """Each person's chosen bracket, skipping unset or no-longer-valid keys."""
+        chosen = {
+            person_id: ONTARIO_2026.get(key)
+            for person_id, key in self._preferences.tax_brackets.items()
+        }
+        return {person_id: b for person_id, b in chosen.items() if b is not None}
 
     def _sync_settings(self) -> None:
         """Push the window's current state into the settings dialog, if open."""
@@ -415,6 +456,10 @@ class MainWindow(QMainWindow):
             launch_at_login=self._autostart.is_enabled(),
             launch_supported=supported,
             launch_note=_LAUNCH_NOTE if supported else self._autostart.reason,
+            tax_people=tuple(
+                TaxPerson(p.id, p.name, self._preferences.tax_brackets.get(p.id))
+                for p in self._people
+            ),
         )
 
     def _on_launch_at_login_requested(self, enabled: bool) -> None:

@@ -13,6 +13,7 @@ reuses the aggregation engine for all math.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
@@ -22,14 +23,17 @@ from moneytor.aggregation import (
     annual_dividend_income,
     annual_gic_interest,
     build_snapshot,
+    gic_interest_rate,
     person_value,
 )
 from moneytor.aggregation.normalize import AssetMap, base_ticker, currency_for_exchange
-from moneytor.domain.enums import AccountType, Currency
+from moneytor.domain.enums import AccountType, AssetClass, Currency
 from moneytor.domain.models import Holding, Person, PortfolioSnapshot, UnifiedHolding
 from moneytor.domain.money import Money
 from moneytor.fx.convert import convert
 from moneytor.fx.provider import FxProvider
+from moneytor.tax.fit import Placement, TaxFit, account_kind, classify, evaluate
+from moneytor.tax.rates import TaxBracket
 
 
 class AccountBucket(StrEnum):
@@ -247,6 +251,9 @@ class HoldingRow:
     listings: tuple[str, ...] = ()
     # Share of this row's value in each account group, largest first.
     account_mix: tuple[tuple[AccountBucket, Decimal], ...] = ()
+    # How the holding's income is taxed and how much sheltering is worth, at
+    # its holders' chosen brackets (see moneytor.tax.fit).
+    tax_fit: TaxFit | None = None
 
     @property
     def allocation_pct(self) -> str:
@@ -359,8 +366,40 @@ def _sidebar_from(people: tuple[Person, ...]) -> SidebarModel:
     )
 
 
-def _holding_row(
-    holding: UnifiedHolding, allocation: Decimal, display: Currency, provider: FxProvider
+# Person id -> the tax bracket that person chose in Settings.
+TaxBrackets = Mapping[str, TaxBracket]
+
+
+def _tax_fit(holding: UnifiedHolding, names: Mapping[str, str], brackets: TaxBrackets) -> TaxFit:
+    """Classify a holding's income and price it at each holder's bracket."""
+    quoted_in_usd = bool(holding.sources) and _native_currency(holding) is Currency.USD
+    gic_rate: Decimal | None = None
+    if holding.asset_class in (AssetClass.GIC, AssetClass.FIXED_INCOME):
+        gic_rate = gic_interest_rate(holding.name) or gic_interest_rate(holding.symbol)
+    kind, income = classify(
+        holding.asset_class,
+        holding.sector,
+        holding.symbol,
+        quoted_in_usd,
+        holding.dividend_yield,
+        gic_rate,
+    )
+    placements = tuple(
+        Placement(
+            names.get(person, person), account_kind(account_type), value, brackets.get(person)
+        )
+        for (person, account_type), value in holding.value_by_holder.items()
+    )
+    return evaluate(kind, income, placements, gic_rate)
+
+
+def _holding_row(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    holding: UnifiedHolding,
+    allocation: Decimal,
+    display: Currency,
+    provider: FxProvider,
+    names: Mapping[str, str],
+    brackets: TaxBrackets,
 ) -> HoldingRow:
     """One table row. Prices stay native for display; each also carries a
     display-currency twin so the mixed-currency columns sort correctly."""
@@ -382,6 +421,7 @@ def _holding_row(
         avg_cost_partial=_avg_cost_is_partial(holding),
         listings=_listings(holding),
         account_mix=_account_mix(holding),
+        tax_fit=_tax_fit(holding, names, brackets),
     )
 
 
@@ -392,26 +432,42 @@ def _listings(holding: UnifiedHolding) -> tuple[str, ...]:
     return (holding.symbol, *others)
 
 
+def _rows(
+    snapshot: PortfolioSnapshot, provider: FxProvider, brackets: TaxBrackets
+) -> tuple[HoldingRow, ...]:
+    """Every holding as a table row, largest first."""
+    allocations = allocation_by_symbol(snapshot)
+    names = {person.id: person.name for person in snapshot.people}
+    rows = (
+        _holding_row(
+            u,
+            allocations.get(u.symbol, Decimal("0")),
+            snapshot.display_currency,
+            provider,
+            names,
+            brackets,
+        )
+        for u in snapshot.unified_holdings
+    )
+    return tuple(sorted(rows, key=lambda r: r.value.amount, reverse=True))
+
+
 def build_dashboard_view_model(
-    snapshot: PortfolioSnapshot, provider: FxProvider
+    snapshot: PortfolioSnapshot,
+    provider: FxProvider,
+    tax_brackets: TaxBrackets | None = None,
 ) -> DashboardViewModel:
-    """Adapt a :class:`PortfolioSnapshot` into a :class:`DashboardViewModel`."""
+    """Adapt a :class:`PortfolioSnapshot` into a :class:`DashboardViewModel`.
+
+    ``tax_brackets`` maps person ids to the bracket each chose; without one a
+    holding's tax fit shows its kind but no priority.
+    """
     currency = snapshot.display_currency
     total = Money.zero(currency)
     for person in snapshot.people:
         total += person_value(person, currency, provider)
 
-    allocations = allocation_by_symbol(snapshot)
-    rows = tuple(
-        sorted(
-            (
-                _holding_row(u, allocations.get(u.symbol, Decimal("0")), currency, provider)
-                for u in snapshot.unified_holdings
-            ),
-            key=lambda r: r.value.amount,
-            reverse=True,
-        )
-    )
+    rows = _rows(snapshot, provider, tax_brackets or {})
 
     account_count = sum(len(p.accounts) for p in snapshot.people)
     top = rows[0] if rows else None
@@ -475,6 +531,7 @@ def view_model_for(  # pylint: disable=too-many-arguments,too-many-positional-ar
     account_ids: frozenset[str] | None = None,
     as_of: str | None = None,
     asset_map: AssetMap | None = None,
+    tax_brackets: TaxBrackets | None = None,
 ) -> DashboardViewModel:
     """Filter people, build a snapshot, and adapt it — the full pipeline.
 
@@ -483,7 +540,7 @@ def view_model_for(  # pylint: disable=too-many-arguments,too-many-positional-ar
     """
     selected = filter_people(people, account_ids)
     snapshot = build_snapshot(selected, display_currency, provider, asset_map, as_of=as_of)
-    view_model = build_dashboard_view_model(snapshot, provider)
+    view_model = build_dashboard_view_model(snapshot, provider, tax_brackets)
     if account_ids is not None:
         view_model = DashboardViewModel(
             total_value=view_model.total_value,

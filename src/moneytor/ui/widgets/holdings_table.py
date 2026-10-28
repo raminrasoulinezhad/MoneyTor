@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from moneytor.domain import Currency, Money
 from moneytor.formatting import PRIVATE_MASK, format_asset_class, format_quantity
+from moneytor.ui import tax_view
 from moneytor.ui.theme.tokens import DARK, ThemeTokens
 from moneytor.ui.viewmodels import AccountBucket, HoldingRow
 from moneytor.ui.widgets.account_pie import (
@@ -67,6 +68,7 @@ _HEADERS = (
     "Price",
     "Avg Paid",
     "Accounts",
+    "Tax fit",
 )
 _HEADER_TOOLTIPS = {
     4: "Quantity — shares held, rounded to 2 decimals",
@@ -75,6 +77,7 @@ _HEADER_TOOLTIPS = {
     7: "52-week high gap — how far below the 52-week high the price sits",
     8: "Current price per share, in the security's own currency",
     9: "Average price paid per share, in the security's own currency",
+    11: tax_view.HEADER_TIP,
 }
 _PARTIAL_COST_TIP = (
     "Average of the shares whose cost your broker reported. Some shares have "
@@ -82,6 +85,7 @@ _PARTIAL_COST_TIP = (
 )
 _VALUE_COLUMN = 5  # default sort column (descending)
 _ACCOUNTS_COLUMN = 10
+_TAX_FIT_COLUMN = 11
 # Fractional share counts carry a dozen decimals from the broker; two is plenty.
 _QUANTITY_PLACES = 2
 # Widest any one column may grow. Long names and sectors elide, with the full
@@ -117,6 +121,8 @@ _SORT_KEYS: dict[int, Callable[[HoldingRow], SupportsRichComparison]] = {
     # Clusters rows by their main account group, in the fixed group order, and
     # within a group puts the most concentrated first: all-TFSA rows lead.
     _ACCOUNTS_COLUMN: lambda r: _mix_sort_key(r.account_mix),
+    # Most worth sheltering first (descending); rows that can't be assessed last.
+    _TAX_FIT_COLUMN: lambda r: tax_view.sort_key(r.tax_fit),
 }
 
 
@@ -292,6 +298,12 @@ class HoldingsTable(QTableWidget):
                 mix_item.setData(MIX_ROLE, row.account_mix)
                 mix_item.setToolTip(
                     mix_html(row.account_mix, self._tokens) if row.account_mix else ""
+                )
+            self._set(r, _TAX_FIT_COLUMN, tax_view.cell_text(row.tax_fit))
+            fit_item = self.item(r, _TAX_FIT_COLUMN)
+            if fit_item is not None:
+                fit_item.setToolTip(
+                    tax_view.tooltip_html(row.tax_fit, row.value, private=self._private)
                 )
             rank_item = QTableWidgetItem(str(rank))
             rank_item.setTextAlignment(right)

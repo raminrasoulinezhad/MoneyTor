@@ -1,6 +1,6 @@
 # TODO
 
-Known gaps as of **v1.7.0**. Nothing here blocks using the app — it all runs,
+Known gaps as of **v1.8.0**. Nothing here blocks using the app — it all runs,
 and the full suite is green.
 
 ---
@@ -16,6 +16,13 @@ run on the OS it targets. The Linux backend is verified end to end
 
 ## Nice to have
 
+- **Tax fit needs Wealthsimple dividend yields.** ~60% of holdings show
+  "Yield unknown" because Wealthsimple doesn't send a yield. Its market-data
+  query may offer one; checking needs a live login (2FA)
+- **Tax rates are Ontario only.** Other provinces are a table to add in
+  `src/moneytor/tax/rates.py`
+- **No "speculative" category yet.** It needs price history (volatility) to
+  tell a risky junior from a cheap but steady stock
 - **One failed login blocks the whole refresh.** If one person's token has
   expired, nobody's data refreshes. Keeping the others' fresh data would need
   clear marking of which parts are stale

@@ -224,3 +224,23 @@ def test_export_from_cached_data_carries_the_data_date_not_today(home: Path, qtb
     markdown, _pdf = window.export_report(home / "report.pdf")
     text = markdown.read_text(encoding="utf-8")
     assert "2026-10-01 09:30 (cached)" in text
+
+
+# --------------------------------------------------------------------------- #
+# The chosen income range survives a restart
+# --------------------------------------------------------------------------- #
+
+
+def test_income_range_is_kept_across_restarts(home: Path, qtbot) -> None:
+    import stat
+
+    SnapshotCache().save(_real_people(), CAD, as_of="2026-10-01 09:30", usd_cad=Decimal("1.4"))
+    first = _start(qtbot)
+    first.set_tax_bracket("person1", "on2026-117045")
+
+    saved = home / ".cache" / "preferences.json"
+    assert saved.exists()
+    assert stat.S_IMODE(saved.stat().st_mode) == 0o600
+
+    second = _start(qtbot)  # a fresh launch reads it back
+    assert second.open_settings().tax_pickers["person1"].currentData() == "on2026-117045"

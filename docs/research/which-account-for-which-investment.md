@@ -1,8 +1,8 @@
 # Which account for which investment
 
 A plain-language guide to how Canadian investment accounts are taxed, and
-which kinds of investment belong where. Written as background for MoneyTor's
-planned **Tax fit** column.
+which kinds of investment belong where. It is the background for MoneyTor's
+**Tax fit** column.
 
 - **Rules as of 2026.** Rates are combined federal + Ontario; other provinces
   differ
@@ -224,8 +224,8 @@ For a **3% GIC**, a Canadian eligible dividend matches it at:
 
 ## The model behind the Tax fit column
 
-For each investment, MoneyTor will estimate the yearly tax cost in each account
-type:
+For each investment, MoneyTor estimates the yearly tax cost in each account
+type (`src/moneytor/tax/fit.py`):
 
 ```
 Regular account = interest × t  +  Canadian dividends × t_dividend
@@ -238,7 +238,12 @@ Benefit of sheltering = regular-account cost − lowest registered cost
 
 `t`, `t_dividend` and `t_gains` are your marginal rates on interest, eligible
 dividends and capital gains, from your income bracket. Investments are then
-ranked by that benefit.
+ranked by that benefit: **High** from 1% of value a year, **Medium** from 0.4%.
+
+The column prices **income only**. The gains term needs a guess at future growth
+and at when you'll sell, so it is described in the hover text rather than
+estimated. The figures in this guide are checked against the code by the test
+suite (`tests/unit/test_tax.py`).
 
 ---
 

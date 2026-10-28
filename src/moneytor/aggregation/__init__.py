@@ -24,6 +24,7 @@ from .snapshot import (
     person_value,
     totals_by_currency,
     value_by_account_type,
+    value_by_holder,
 )
 
 __all__ = [
@@ -46,4 +47,5 @@ __all__ = [
     "person_value",
     "totals_by_currency",
     "value_by_account_type",
+    "value_by_holder",
 ]

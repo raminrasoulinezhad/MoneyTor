@@ -45,6 +45,7 @@ from moneytor.domain.enums import Institution
 from moneytor.domain.models import Account, Person
 from moneytor.fx.live import SnapshotFxProvider
 from moneytor.persistence import SnapshotCache
+from moneytor.persistence.preferences import PreferencesStore
 from moneytor.persistence.token_store import TokenStore
 
 from .main_window import MainWindow
@@ -306,6 +307,7 @@ def build_window() -> MainWindow:
         display_currency=currency,
         loader=loader,
         asset_map=_load_asset_map(),
+        preferences=PreferencesStore(),
     )
     otp_provider.parent_widget = window  # center the 2FA dialog on the window
     window.closing.connect(otp_provider.cancel)

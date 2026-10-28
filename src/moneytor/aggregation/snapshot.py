@@ -21,7 +21,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from moneytor.domain.enums import AccountType, AssetClass, Currency
-from moneytor.domain.models import Account, Holding, Person, PortfolioSnapshot
+from moneytor.domain.models import Account, Holding, Person, PortfolioSnapshot, UnifiedHolding
 from moneytor.domain.money import Money
 from moneytor.fx.convert import convert
 from moneytor.fx.provider import FxProvider
@@ -172,29 +172,46 @@ def annual_gic_interest(snapshot: PortfolioSnapshot) -> Money:
     return total.quantize()
 
 
+Holder = tuple[str, AccountType]  # (person id, account type)
+
+
+def value_by_holder(
+    people: Sequence[Person],
+    target: Currency,
+    provider: FxProvider,
+    asset_map: AssetMap | None = None,
+) -> dict[str, dict[Holder, Money]]:
+    """Each canonical symbol's market value per (person, account type), in ``target``.
+
+    Keyed exactly as :func:`merge_holdings` keys its rows, so the two line up.
+    Holdings, unlike their merged form, still know whose account they sit in —
+    which is why this walks ``people`` rather than the unified holdings. Tax is
+    personal, so the tax model needs the person as well as the account type.
+    """
+    asset_map = asset_map or AssetMap()
+    result: dict[str, dict[Holder, Money]] = {}
+    for person in people:
+        for account in person.accounts:
+            key = (person.id, account.account_type)
+            for holding in account_positions(account):
+                values = result.setdefault(asset_map.canonical(holding.symbol), {})
+                value = convert(holding.market_value, target, provider)
+                values[key] = values.get(key, Money.zero(target)) + value
+    return result
+
+
 def value_by_account_type(
     people: Sequence[Person],
     target: Currency,
     provider: FxProvider,
     asset_map: AssetMap | None = None,
 ) -> dict[str, dict[AccountType, Money]]:
-    """Each canonical symbol's market value per account type, in ``target``.
-
-    Keyed exactly as :func:`merge_holdings` keys its rows, so the two line up.
-    Holdings, unlike their merged form, still know which account they sit in —
-    which is why this walks ``people`` rather than the unified holdings.
-    """
-    asset_map = asset_map or AssetMap()
+    """Each canonical symbol's market value per account type, in ``target``."""
     result: dict[str, dict[AccountType, Money]] = {}
-    for person in people:
-        for account in person.accounts:
-            for holding in account_positions(account):
-                symbol = asset_map.canonical(holding.symbol)
-                values = result.setdefault(symbol, {})
-                value = convert(holding.market_value, target, provider)
-                values[account.account_type] = (
-                    values.get(account.account_type, Money.zero(target)) + value
-                )
+    for symbol, holders in value_by_holder(people, target, provider, asset_map).items():
+        values = result.setdefault(symbol, {})
+        for (_person, account_type), value in holders.items():
+            values[account_type] = values.get(account_type, Money.zero(target)) + value
     return result
 
 
@@ -209,8 +226,8 @@ def build_snapshot(
     holdings = collect_holdings(people)
     unified = merge_holdings(holdings, display_currency, provider, asset_map)
     # Same map as the merge, so a merged row (CCO + CCJ) counts both listings.
-    by_type = value_by_account_type(people, display_currency, provider, asset_map)
-    unified = tuple(replace(u, value_by_account_type=by_type.get(u.symbol, {})) for u in unified)
+    by_holder = value_by_holder(people, display_currency, provider, asset_map)
+    unified = tuple(_with_holders(u, by_holder.get(u.symbol, {})) for u in unified)
     return PortfolioSnapshot(
         display_currency=display_currency,
         totals_by_currency=totals_by_currency(people),
@@ -218,3 +235,10 @@ def build_snapshot(
         unified_holdings=unified,
         as_of=as_of,
     )
+
+
+def _with_holders(unified: UnifiedHolding, holders: dict[Holder, Money]) -> UnifiedHolding:
+    by_type: dict[AccountType, Money] = {}
+    for (_person, account_type), value in holders.items():
+        by_type[account_type] = by_type.get(account_type, Money.zero(value.currency)) + value
+    return replace(unified, value_by_holder=holders, value_by_account_type=by_type)
