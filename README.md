@@ -245,6 +245,14 @@ should equal today's USD/CAD rate.
 
 ---
 
+## Further reading
+
+- [Which account for which investment](docs/research/which-account-for-which-investment.md)
+  — how TFSA, RRSP, spousal RRSP, FHSA and regular accounts are taxed, and what
+  belongs where
+
+---
+
 ## License
 
 [Apache License 2.0](LICENSE) · Copyright (c) 2026 Seyedramin Rasoulinezhad ·
