@@ -34,6 +34,7 @@ from moneytor.fx.convert import convert
 from moneytor.fx.provider import FxProvider
 from moneytor.tax.fit import Placement, TaxFit, account_kind, classify, evaluate
 from moneytor.tax.rates import TaxBracket
+from moneytor.ui.stock_chart import chart_url
 
 
 class AccountBucket(StrEnum):
@@ -254,6 +255,8 @@ class HoldingRow:
     # How the holding's income is taxed and how much sheltering is worth, at
     # its holders' chosen brackets (see moneytor.tax.fit).
     tax_fit: TaxFit | None = None
+    # stockanalysis.com chart for this listing, when the venue is known.
+    chart_url: str | None = None
 
     @property
     def allocation_pct(self) -> str:
@@ -422,7 +425,19 @@ def _holding_row(  # pylint: disable=too-many-arguments,too-many-positional-argu
         listings=_listings(holding),
         account_mix=_account_mix(holding),
         tax_fit=_tax_fit(holding, names, brackets),
+        chart_url=_chart_url(holding),
     )
+
+
+_NO_CHART = frozenset({AssetClass.CASH, AssetClass.GIC, AssetClass.FIXED_INCOME, AssetClass.CRYPTO})
+
+
+def _chart_url(holding: UnifiedHolding) -> str | None:
+    """Where to open this holding's price chart, or None for cash and unknowns."""
+    if holding.asset_class in _NO_CHART:
+        return None
+    listings = tuple((source.symbol, source.exchange) for source in holding.sources)
+    return chart_url(holding.symbol, listings)
 
 
 def _listings(holding: UnifiedHolding) -> tuple[str, ...]:

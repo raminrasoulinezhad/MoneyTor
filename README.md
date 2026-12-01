@@ -30,7 +30,7 @@ dashboard with charts and exportable reports.
 | --- | --- |
 | **KPI cards** (left) | Total value, annual dividends, GIC interest, income, holdings count, top position |
 | **Charts** (center) | Two panels. Each one switches on its own among holdings, sectors, asset class, account type, listing market, gain or loss, distance from the 52-week high, income type, and concentration |
-| **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, a pie of which account types hold it, and its tax fit |
+| **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, a pie of which account types hold it, its tax fit, and a chart icon that opens the price chart in a second tab when stockanalysis.com has one |
 | **Sidebar** (left) | Toggle people and accounts on and off |
 | **⚙ Settings** (top right) | Theme, private mode, start at login, income range for taxes, backup folder, export |
 

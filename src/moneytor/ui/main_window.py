@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QTabBar,
+    QTabWidget,
     QToolBar,
     QVBoxLayout,
     QWidget,
@@ -57,6 +59,7 @@ from moneytor.ui.widgets.lock_screen import LockScreen
 from moneytor.ui.widgets.progress_bar import FetchProgressBar
 from moneytor.ui.widgets.settings_dialog import SettingsDialog, TaxPerson
 from moneytor.ui.widgets.sidebar import SIDEBAR_WIDTH, Sidebar
+from moneytor.ui.widgets.stock_chart_tab import StockChartTab
 from moneytor.ui.workers import FetchWorker
 
 PeopleLoader = Callable[[], tuple[Person, ...]]
@@ -175,10 +178,35 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(self.sidebar, stretch=1)
 
         self.dashboard = DashboardView()
+        self.dashboard.table.chartRequested.connect(self._open_stock_chart)
+        self._chart_tab = StockChartTab()
+        self._tabs = QTabWidget()
+        self._tabs.setObjectName("MainTabs")
+        self._tabs.setDocumentMode(True)
+        self._tabs.setTabsClosable(True)
+        self._tabs.tabCloseRequested.connect(self._close_tab)
+        self._tabs.addTab(self.dashboard, "Portfolio")
+        self._tabs.tabBar().setTabButton(0, QTabBar.ButtonPosition.RightSide, None)
         body.addWidget(left_column)
-        body.addWidget(self.dashboard, stretch=1)
+        body.addWidget(self._tabs, stretch=1)
         outer.addLayout(body, stretch=1)
         self.setCentralWidget(central)
+
+    def _open_stock_chart(self, symbol: str, url: str) -> None:
+        """Show ``symbol``'s price chart in the chart tab, creating it if needed."""
+        index = self._tabs.indexOf(self._chart_tab)
+        if index < 0:
+            index = self._tabs.addTab(self._chart_tab, symbol)
+            # The portfolio tab stays; only the chart tab can be closed.
+            self._tabs.tabBar().setTabButton(0, QTabBar.ButtonPosition.RightSide, None)
+        else:
+            self._tabs.setTabText(index, symbol)
+        self._tabs.setCurrentIndex(index)
+        self._chart_tab.open(symbol, url)
+
+    def _close_tab(self, index: int) -> None:
+        if self._tabs.widget(index) is self._chart_tab:
+            self._tabs.removeTab(index)
 
     # -- public API --------------------------------------------------------- #
 

@@ -291,6 +291,40 @@ def _sort_row(symbol: str, qty: str, value: str, *, high=None, unit=None):
     )
 
 
+def test_chart_icon_opens_only_when_a_chart_address_exists(qtbot) -> None:
+    from dataclasses import replace
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from moneytor.ui.theme.tokens import DARK
+
+    url = "https://stockanalysis.com/chart/TSX:PNE/"
+    table = _make_table(
+        qtbot,
+        (replace(_sort_row("PNE", "1", "10"), chart_url=url), _sort_row("CASH:CAD", "1", "10")),
+    )
+    assert table.horizontalHeaderItem(12).text() == "Chart"
+    assert table.item(0, 12).data(Qt.ItemDataRole.UserRole + 2) == url
+    assert table.item(1, 12).data(Qt.ItemDataRole.UserRole + 2) is None
+    opened: list[tuple[str, str]] = []
+    table.chartRequested.connect(lambda symbol, address: opened.append((symbol, address)))
+    table.resize(1600, 300)
+    table.selectRow(0)  # the highlight used to cover the icon and swallow the click
+    table.show()
+    qtbot.waitExposed(table)
+    rect = table.visualRect(table.model().index(0, 12))
+    image = table.viewport().grab().toImage()
+    accent = QColor(DARK.accent)
+    assert any(
+        image.pixelColor(x, y) == accent
+        for x in range(rect.left(), rect.right())
+        for y in range(rect.top(), rect.bottom())
+    )
+    qtbot.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    assert opened == [("PNE", url)]
+
+
 def _make_table(qtbot, rows):
     from moneytor.ui.widgets.holdings_table import HoldingsTable
 

@@ -191,4 +191,15 @@ def build_qss(t: ThemeTokens) -> str:
         color: {t.text_muted};
         font-size: {t.font_size_label}px;
     }}
+    QTabWidget::pane {{ border: none; }}
+    QTabBar::tab {{
+        background: transparent;
+        color: {t.text_muted};
+        padding: 8px 16px;
+        border-bottom: 2px solid transparent;
+    }}
+    QTabBar::tab:selected {{
+        color: {t.text};
+        border-bottom: 2px solid {t.accent};
+    }}
     """

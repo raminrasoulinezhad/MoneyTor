@@ -22,13 +22,24 @@ from collections.abc import Callable, Sequence
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import (
+    QAbstractItemModel,
+    QEvent,
+    QModelIndex,
+    QPersistentModelIndex,
+    QPoint,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
@@ -69,6 +80,7 @@ _HEADERS = (
     "Avg Paid",
     "Accounts",
     "Tax fit",
+    "Chart",
 )
 _HEADER_TOOLTIPS = {
     4: "Quantity — shares held, rounded to 2 decimals",
@@ -78,6 +90,7 @@ _HEADER_TOOLTIPS = {
     8: "Current price per share, in the security's own currency",
     9: "Average price paid per share, in the security's own currency",
     11: tax_view.HEADER_TIP,
+    12: "Open this holding's price chart",
 }
 _PARTIAL_COST_TIP = (
     "Average of the shares whose cost your broker reported. Some shares have "
@@ -86,6 +99,11 @@ _PARTIAL_COST_TIP = (
 _VALUE_COLUMN = 5  # default sort column (descending)
 _ACCOUNTS_COLUMN = 10
 _TAX_FIT_COLUMN = 11
+_CHART_COLUMN = 12
+# The chart cell carries the URL and the symbol. Kept off MIX_ROLE so a pie
+# cell and a chart cell never read each other's data.
+_CHART_URL_ROLE = Qt.ItemDataRole.UserRole + 2
+_CHART_SYMBOL_ROLE = Qt.ItemDataRole.UserRole + 3
 # Fractional share counts carry a dozen decimals from the broker; two is plenty.
 _QUANTITY_PLACES = 2
 # Widest any one column may grow. Long names and sectors elide, with the full
@@ -123,6 +141,7 @@ _SORT_KEYS: dict[int, Callable[[HoldingRow], SupportsRichComparison]] = {
     _ACCOUNTS_COLUMN: lambda r: _mix_sort_key(r.account_mix),
     # Most worth sheltering first (descending); rows that can't be assessed last.
     _TAX_FIT_COLUMN: lambda r: tax_view.sort_key(r.tax_fit),
+    _CHART_COLUMN: lambda r: 0 if r.chart_url else 1,
 }
 
 
@@ -139,6 +158,9 @@ def _mix_sort_key(mix: Mix) -> tuple[int, Decimal]:
 class HoldingsTable(QTableWidget):
     """A read-only, click-to-sort table rendering :class:`HoldingRow` rows."""
 
+    # symbol, chart URL. Emitted when the chart icon in a row is clicked.
+    chartRequested = Signal(str, str)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(0, len(_HEADERS), parent)
         self.setObjectName("HoldingsTable")
@@ -153,6 +175,9 @@ class HoldingsTable(QTableWidget):
         self._tokens: ThemeTokens = DARK
         self._mix_delegate = AccountMixDelegate(self)
         self.setItemDelegateForColumn(_ACCOUNTS_COLUMN, self._mix_delegate)
+        self._chart_delegate = _ChartDelegate(self)
+        self._chart_delegate.chartRequested.connect(self.chartRequested)
+        self.setItemDelegateForColumn(_CHART_COLUMN, self._chart_delegate)
 
         self._rows: tuple[HoldingRow, ...] = ()
         self._query: str = ""
@@ -214,6 +239,7 @@ class HoldingsTable(QTableWidget):
         """Recolour the Accounts pies and their legend for ``tokens``' theme."""
         self._tokens = tokens
         self._mix_delegate.set_tokens(tokens)
+        self._chart_delegate.set_tokens(tokens)
         self._set_legend_tooltip()
         self._render()
 
@@ -300,6 +326,7 @@ class HoldingsTable(QTableWidget):
                     mix_html(row.account_mix, self._tokens) if row.account_mix else ""
                 )
             self._set(r, _TAX_FIT_COLUMN, tax_view.cell_text(row.tax_fit))
+            self._set_chart(r, row)
             fit_item = self.item(r, _TAX_FIT_COLUMN)
             if fit_item is not None:
                 fit_item.setToolTip(
@@ -325,6 +352,21 @@ class HoldingsTable(QTableWidget):
             item.setToolTip(text)
         self.setItem(row, col, item)
 
+    def _set_chart(self, row_index: int, row: HoldingRow) -> None:
+        """A chart icon when stockanalysis has an address for this listing.
+
+        Drawn by a delegate, like the account pie: a button widget sits under
+        the row highlight, so the icon vanished on the selected row and the
+        click never reached it.
+        """
+        self._set(row_index, _CHART_COLUMN, "")
+        item = self.item(row_index, _CHART_COLUMN)
+        if item is None or not row.chart_url:
+            return
+        item.setData(_CHART_URL_ROLE, row.chart_url)
+        item.setData(_CHART_SYMBOL_ROLE, row.symbol)
+        item.setToolTip(f"Open the {row.symbol} chart")
+
     def _set_legend_tooltip(self) -> None:
         item = self.horizontalHeaderItem(_ACCOUNTS_COLUMN)
         if item is not None:
@@ -346,3 +388,61 @@ class HoldingsTable(QTableWidget):
         label.setObjectName("RankCorner")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(label)
+
+
+class _ChartDelegate(QStyledItemDelegate):
+    """Paints the chart sparkline on top of the cell, selection included."""
+
+    chartRequested = Signal(str, str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._color = QColor(DARK.accent)
+
+    def set_tokens(self, tokens: ThemeTokens) -> None:
+        self._color = QColor(tokens.accent)
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        super().paint(painter, option, index)  # background and the row highlight
+        if not index.data(_CHART_URL_ROLE):
+            return
+        rect = option.rect
+        center = rect.center()
+        painter.save()
+        pen = QPen(self._color)
+        pen.setWidth(2)
+        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        painter.setPen(pen)
+        painter.drawPolyline(
+            [
+                QPoint(center.x() - 7, center.y() + 4),
+                QPoint(center.x() - 2, center.y() - 2),
+                QPoint(center.x() + 2, center.y() + 2),
+                QPoint(center.x() + 7, center.y() - 5),
+            ]
+        )
+        painter.restore()
+
+    def editorEvent(
+        self,
+        event: QEvent,
+        model: QAbstractItemModel,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> bool:
+        url = index.data(_CHART_URL_ROLE)
+        if (
+            url
+            and isinstance(event, QMouseEvent)
+            and event.type() == QEvent.Type.MouseButtonRelease
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            symbol = index.data(_CHART_SYMBOL_ROLE) or ""
+            self.chartRequested.emit(str(symbol), str(url))
+            return True
+        return super().editorEvent(event, model, option, index)
