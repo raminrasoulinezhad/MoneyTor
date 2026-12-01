@@ -31,7 +31,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from moneytor.domain import Currency, Money
-from moneytor.formatting import PRIVATE_MASK, format_asset_class, format_quantity
+from moneytor.formatting import PRIVATE_MASK, format_asset_class, format_quantity, format_sector
 from moneytor.ui import tax_view
 from moneytor.ui.theme.tokens import DARK, ThemeTokens
 from moneytor.ui.viewmodels import AccountBucket, HoldingRow
@@ -109,6 +109,11 @@ _QUANTITY_PLACES = 2
 # Widest any one column may grow. Long names and sectors elide, with the full
 # text on hover.
 _MAX_COLUMN_WIDTH = 300
+_NAME_COLUMN = 1
+_SECTOR_COLUMN = 2
+# Name and sector give up width first so the chart column stays on screen.
+_NAME_MIN = 72
+_SECTOR_MIN = 64
 # Text columns default to ascending when first sorted; numeric ones default to
 # descending (largest first), which is what you usually want for money/size.
 _TEXT_COLUMNS = frozenset({0, 1, 2, 3, _ACCOUNTS_COLUMN})
@@ -211,11 +216,11 @@ class HoldingsTable(QTableWidget):
         self._set_legend_tooltip()
         header.setSortIndicator(self._sort_col, self._sort_order)
         header.sectionClicked.connect(self._on_section_clicked)
-        # Every column sizes to its contents, capped. Name used to stretch into
-        # all the spare width — ~500px on a maximized window — while the numbers
-        # beside it were cramped; Qt's Stretch mode ignores a maximum, so it
-        # sizes to content like the rest. Long names and sectors elide, with the
-        # full text on hover. Spare width is left at the right edge.
+        # Columns are measured once per render, then fitted to the viewport so
+        # the chart icon is on screen without scrolling sideways. Name used to
+        # stretch without a cap; Qt's Stretch mode ignores a maximum.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._natural: list[int] = []
         header.setMaximumSectionSize(_MAX_COLUMN_WIDTH)
         # Not ResizeToContents: that mode re-measures every row each time a
         # cell is set, which made a render quadratic in the row count — 2-3 s
@@ -291,8 +296,53 @@ class HoldingsTable(QTableWidget):
         try:
             self._fill(visible, right)
         finally:
-            self.resizeColumnsToContents()
+            self._measure_columns()
+            self._fit_to_viewport()
             self.setUpdatesEnabled(True)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # The window grew or the user went full screen: refit, don't remeasure.
+        self._fit_to_viewport()
+
+    def _measure_columns(self) -> None:
+        """Content width of each column, capped. Fitting uses this, not a remeasure."""
+        self.resizeColumnsToContents()
+        header = self.horizontalHeader()
+        self._natural = [
+            min(header.sectionSize(col), _MAX_COLUMN_WIDTH) for col in range(self.columnCount())
+        ]
+
+    def _fit_to_viewport(self) -> None:
+        """Make the columns add up to the visible width, chart included."""
+        if not self._natural:
+            return
+        available = self.viewport().width()
+        widths = list(self._natural)
+        if available <= 0:
+            self._apply_widths(widths)
+            return
+        extra = available - sum(widths)
+        if extra > 0:
+            widths[_NAME_COLUMN] = min(_MAX_COLUMN_WIDTH, widths[_NAME_COLUMN] + extra)
+        else:
+            for column, floor in ((_NAME_COLUMN, _NAME_MIN), (_SECTOR_COLUMN, _SECTOR_MIN)):
+                extra = available - sum(widths)
+                if extra >= 0:
+                    break
+                widths[column] = max(floor, widths[column] + extra)
+            overflow = sum(widths) - available
+            if overflow > 0:
+                scale = available / sum(widths)
+                widths = [max(24, int(width * scale)) for width in widths]
+                widths[-1] = max(24, available - sum(widths[:-1]))
+        self._apply_widths(widths)
+
+    def _apply_widths(self, widths: list[int]) -> None:
+        header = self.horizontalHeader()
+        for column, width in enumerate(widths):
+            if header.sectionSize(column) != width:
+                header.resizeSection(column, width)
 
     def _fill(self, visible: list[tuple[int, HoldingRow]], right: Qt.AlignmentFlag) -> None:
         self.setRowCount(len(visible))
@@ -303,7 +353,12 @@ class HoldingsTable(QTableWidget):
                 if merged is not None:
                     merged.setToolTip("Merged listings: " + ", ".join(row.listings))
             self._set(r, 1, row.name)
-            self._set(r, 2, row.sector or "—")
+            shown_sector = format_sector(row.sector)
+            self._set(r, _SECTOR_COLUMN, shown_sector)
+            if row.sector and shown_sector != row.sector:
+                sector_item = self.item(r, _SECTOR_COLUMN)
+                if sector_item is not None:
+                    sector_item.setToolTip(row.sector)
             self._set(r, 3, format_asset_class(row.asset_class))
             # Per-holding share count and market value are hidden in private mode.
             quantity = format_quantity(row.quantity, places=_QUANTITY_PLACES)

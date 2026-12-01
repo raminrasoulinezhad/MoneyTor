@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from moneytor.formatting import format_asset_class, format_quantity
+from moneytor.formatting import format_asset_class, format_quantity, format_sector
 
 
 @pytest.mark.parametrize(
@@ -44,3 +44,12 @@ def test_format_quantity(value: str, expected: str) -> None:
 )
 def test_format_asset_class(value: str, expected: str) -> None:
     assert format_asset_class(value) == expected
+
+
+def test_long_sectors_are_shortened_and_short_ones_stay() -> None:
+    assert format_sector("Communication Services") == "Comm Serv"
+    assert format_sector("Consumer Discretionary") == "Cons Disc"
+    assert format_sector("Consumer Staples") == "Cons Stap"
+    assert format_sector("Information Technology") == "Info Tech"
+    assert format_sector("Energy") == "Energy"
+    assert format_sector("") == "—"

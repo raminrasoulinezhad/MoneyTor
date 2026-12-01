@@ -38,3 +38,20 @@ _ASSET_CLASS_LABELS = {"fixed_income": "Cash", "etf": "ETF/Index"}
 def format_asset_class(asset_class: str) -> str:
     """Human label for a holding's asset class (fixed income shown as 'Cash')."""
     return _ASSET_CLASS_LABELS.get(asset_class, asset_class.replace("_", " ").title())
+
+
+# Long GICS names, shortened so the sector column does not push the chart
+# icon off the right edge of the window. The full name stays on the tooltip.
+_SECTOR_LABELS = {
+    "Communication Services": "Comm Serv",
+    "Consumer Discretionary": "Cons Disc",
+    "Consumer Staples": "Cons Stap",
+    "Information Technology": "Info Tech",
+}
+
+
+def format_sector(sector: str) -> str:
+    """Short label for a sector. Empty stays an em dash."""
+    if not sector:
+        return "—"
+    return _SECTOR_LABELS.get(sector, sector)

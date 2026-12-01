@@ -1321,6 +1321,31 @@ def test_columns_are_not_continuously_auto_sized(qtbot) -> None:
     assert gutter.sectionResizeMode(0) != resize_to_contents
 
 
+def test_columns_fit_the_window_and_long_sectors_are_short(qtbot) -> None:
+    from dataclasses import replace
+
+    table = _make_table(
+        qtbot,
+        [
+            replace(
+                _sort_row("PNE", "1", "1000000.50"),
+                name="A very long company name that used to force a sideways scroll",
+                sector="Communication Services",
+                chart_url="https://stockanalysis.com/chart/TSX:PNE/",
+            )
+        ],
+    )
+    table.resize(980, 300)
+    table.show()
+    qtbot.waitExposed(table)
+    header = table.horizontalHeader()
+    total = sum(header.sectionSize(col) for col in range(table.columnCount()))
+    assert total <= table.viewport().width()
+    assert header.sectionViewportPosition(12) + header.sectionSize(12) <= table.viewport().width()
+    assert table.item(0, 2).text() == "Comm Serv"
+    assert table.item(0, 2).toolTip() == "Communication Services"
+
+
 def test_columns_still_fit_their_contents_after_a_render(qtbot) -> None:
     table = _make_table(qtbot, [_sort_row("A", "1", "1")])
     narrow = table.horizontalHeader().sectionSize(0)
