@@ -14,21 +14,49 @@ from decimal import Decimal
 import pytest
 
 from moneytor.domain import Currency, Money
-from moneytor.ui.charts import allocation_donut_html, holdings_pie_html, sector_pie_html
+from moneytor.tax.fit import Income, TaxFit, TaxKind
+from moneytor.ui.charts import (
+    MODES,
+    allocation_donut_html,
+    chart_html,
+    holdings_pie_html,
+    sector_pie_html,
+    slice_labels,
+)
 from moneytor.ui.theme.tokens import DARK
-from moneytor.ui.viewmodels import HoldingRow
+from moneytor.ui.viewmodels import AccountBucket, HoldingRow
 
 CAD = Currency.CAD
 
 
-def _row(symbol: str, value: str, allocation: str, sector: str = "") -> HoldingRow:
+def _row(  # pylint: disable=too-many-arguments
+    symbol: str,
+    value: str,
+    allocation: str,
+    sector: str = "",
+    *,
+    asset_class: str = "equity",
+    quantity: str = "1",
+    currency: Currency = CAD,
+    cost: str | None = None,
+    gap: Decimal | None = None,
+    mix: tuple[tuple[AccountBucket, Decimal], ...] = (),
+    kind: TaxKind | None = None,
+) -> HoldingRow:
+    price = Money.of("1", currency)
+    paid = Money.of(cost, CAD) if cost is not None else None
     return HoldingRow(
         symbol=symbol,
-        asset_class="equity",
-        quantity=Decimal("1"),
+        asset_class=asset_class,
+        quantity=Decimal(quantity),
         value=Money.of(value, CAD),
         allocation=Decimal(allocation),
         sector=sector,
+        unit_price_native=price,
+        avg_cost_display=paid,
+        high_52w_pct=gap,
+        account_mix=mix,
+        tax_fit=None if kind is None else TaxFit(kind=kind, income=Income()),
     )
 
 
@@ -131,3 +159,110 @@ def test_donut_displays_no_dollar_amounts() -> None:
     for row in rows:
         assert row.value.format() not in html
         assert row.value.format(with_currency=False) not in html
+
+
+def _portfolio() -> tuple[HoldingRow, ...]:
+    mix = ((AccountBucket.TFSA, Decimal("1")),)
+    return (
+        _row(
+            "SHOP",
+            "500",
+            "0.5",
+            currency=Currency.USD,
+            cost="20",
+            gap=Decimal("0.02"),
+            mix=mix,
+            kind=TaxKind.GROWTH,
+        ),
+        _row("RY", "300", "0.3", cost="40", gap=Decimal("0.20"), kind=TaxKind.CDN_DIVIDEND),
+        _row("CASH:USD", "100", "0.1", asset_class="cash", kind=TaxKind.CASH),
+        _row("GIC1", "100", "0.1", asset_class="gic", cost="100", kind=TaxKind.GIC),
+    )
+
+
+def test_new_modes_are_in_the_selector_list() -> None:
+    for name in (
+        "Asset class",
+        "Accounts",
+        "Listing market",
+        "Gain or loss",
+        "52-week gap",
+        "Income type",
+        "Concentration",
+    ):
+        assert name in MODES
+
+
+def test_listing_market_follows_the_quote_currency() -> None:
+    html = chart_html("Listing market", _portfolio(), DARK)
+    assert "United States" in html
+    assert "Canada" in html
+    assert "Cash USD" in html
+
+
+def test_asset_class_keeps_gic_apart_from_equity() -> None:
+    labels = slice_labels("Asset class", _portfolio())
+    assert "Equity" in labels
+    assert "GIC" in labels
+    assert "Cash" in labels
+
+
+def test_accounts_weight_each_holding_by_its_mix() -> None:
+    rows = (
+        _row(
+            "RY",
+            "100",
+            "1",
+            mix=(
+                (AccountBucket.TFSA, Decimal("0.25")),
+                (AccountBucket.RRSP, Decimal("0.75")),
+            ),
+        ),
+    )
+    html = chart_html("Accounts", rows, DARK)
+    assert "RRSP" in html and "TFSA" in html
+
+
+def test_gain_or_loss_compares_value_with_average_cost() -> None:
+    rows = (
+        _row("UP", "150", "0.5", cost="100"),
+        _row("DOWN", "50", "0.5", cost="100"),
+        _row("GIFT", "40", "0", cost=None),
+    )
+    assert set(slice_labels("Gain or loss", rows)) == {"In profit", "At a loss", "Cost unknown"}
+
+
+def test_gap_buckets_use_the_52_week_distance() -> None:
+    rows = (
+        _row("NEAR", "10", "0.25", gap=Decimal("0.01")),
+        _row("MID", "10", "0.25", gap=Decimal("0.10")),
+        _row("FAR", "10", "0.25", gap=Decimal("0.40")),
+        _row("CASH:CAD", "10", "0.25", asset_class="cash"),
+    )
+    labels = set(slice_labels("52-week gap", rows))
+    assert labels == {"Near high", "Off 5-15%", "Off 30%+", "No high"}
+
+
+def test_income_type_uses_the_tax_kind() -> None:
+    labels = slice_labels("Income type", _portfolio())
+    assert "Growth" in labels
+    assert "Cdn dividend" in labels
+    assert "Cash" in labels
+    assert "GIC" in labels
+
+
+def test_concentration_isolates_the_largest_name() -> None:
+    rows = tuple(_row(symbol, "100", "0.1") for symbol in ("A", "B", "C", "D", "E", "F"))
+    rows = (_row("BIG", "500", "0.5"), *rows)
+    labels = slice_labels("Concentration", rows)
+    assert labels[0] == "BIG"
+    assert "Next 4" in labels
+    assert "The rest" in labels
+
+
+def test_every_new_chart_hides_dollar_amounts() -> None:
+    rows = _portfolio()
+    for mode in MODES:
+        html = chart_html(mode, rows, DARK, height=180)
+        assert "%{value}" not in html
+        assert rows[0].value.format() not in html

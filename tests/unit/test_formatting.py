@@ -37,7 +37,7 @@ def test_format_quantity(value: str, expected: str) -> None:
     [
         ("fixed_income", "Cash"),  # the #20 relabel
         ("equity", "Equity"),
-        ("etf", "Etf"),
+        ("etf", "ETF/Index"),
         ("crypto", "Crypto"),
         ("cash", "Cash"),
     ],

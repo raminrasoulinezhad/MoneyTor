@@ -37,7 +37,7 @@ src/
     fx/                  currency conversion
     aggregation/         pure transforms: normalize, merge, roll up
     reporting/           PDF / Markdown exporters
-    persistence/         snapshot cache, token store
+    persistence/         snapshot cache, token store, backup folder
     ui/                  PySide6 widgets, theme, view-models
     autostart.py         launch-at-login (XDG / LaunchAgent / HKCU Run)
 tests/

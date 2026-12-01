@@ -29,10 +29,10 @@ dashboard with charts and exportable reports.
 | Area | What it shows |
 | --- | --- |
 | **KPI cards** (left) | Total value, annual dividends, GIC interest, income, holdings count, top position |
-| **Charts** (center) | Two panels, each switching independently between holdings and sectors |
+| **Charts** (center) | Two panels. Each one switches on its own among holdings, sectors, asset class, account type, listing market, gain or loss, distance from the 52-week high, income type, and concentration |
 | **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, a pie of which account types hold it, and its tax fit |
 | **Sidebar** (left) | Toggle people and accounts on and off |
-| **⚙ Settings** (top right) | Theme, private mode, start at login, income range for taxes, export |
+| **⚙ Settings** (top right) | Theme, private mode, start at login, income range for taxes, backup folder, export |
 
 ### Reading the numbers
 
@@ -86,7 +86,7 @@ How each holding's income is taxed, and how much a registered account
   2026, federal + provincial
 - **It prices income only** (interest, dividends). Capital gains depend on
   future growth and when you sell, so they're explained, not estimated
-- The choice is saved in `.cache/preferences.json`. Background:
+- The choice is saved in the data folder (`preferences.json`). Background:
   [Which account for which investment](docs/research/which-account-for-which-investment.md)
 
 ### Why are the numbers hidden behind `••••••`?
@@ -195,6 +195,26 @@ The app still starts locked, so logging in doesn't expose your portfolio.
 
 ---
 
+## A synced copy of your data
+
+MoneyTor keeps its files on this computer, in a private `.cache` folder, until
+you choose somewhere else.
+
+⚙ Settings → **Backup** → **Choose folder…** and pick a folder that MEGA,
+Google Drive, or any other sync app already watches. MoneyTor asks before
+moving anything. It copies each file, checks the copy, and only then removes
+the original. A spare copy stays in `.cache/backups`.
+
+What moves: the portfolio snapshot, preferences, your sector and listing
+files, saved reports, and the brokerage refresh tokens the app needs to
+reconnect. New reports default to a `reports` folder inside it.
+
+Leave the setting unset and nothing leaves `.cache`. If that folder is later
+unplugged or not synced, MoneyTor stops and does not create a second copy.
+**Keep on this computer** moves everything back.
+
+---
+
 ## Fixing a wrong sector
 
 Sectors come from your broker, but Wealthsimple reports almost none, so MoneyTor
@@ -204,7 +224,7 @@ ships a built-in ticker → sector table to fill the gaps. The order is:
 2. What the other broker says, if you hold the same stock there
 3. MoneyTor's built-in table
 
-To correct or add one, create `.cache/sectors.json` — your entries beat all three:
+To correct or add one, create `sectors.json` in the data folder — your entries beat all three. That folder is `.cache` until you set a backup folder in Settings:
 
 ```json
 {
@@ -239,7 +259,7 @@ the ones it knows about into a single row:
 - Searching either ticker finds the row
 - Price shows in the first ticker's currency; Avg Paid covers both
 
-To add your own, create `.cache/listings.json` — the first ticker in each group
+To add your own, create `listings.json` in the data folder — the first ticker in each group
 is the one shown:
 
 ```json
@@ -265,7 +285,8 @@ should equal today's USD/CAD rate.
 | "There is a problem in your .env file" | Fix the key it names and restart. Your data stays as it was; Refresh is off until then |
 | A person won't load | They need *either* a Questrade token *or* both a Wealthsimple email **and** password |
 | Values won't unhide | Private mode needs `MONEYTOR_APP_PASSWORD` — the same one used on launch |
-| A holding shows the wrong sector | Add it to `.cache/sectors.json` — see [Fixing a wrong sector](#fixing-a-wrong-sector) |
+| A holding shows the wrong sector | Add it to `sectors.json` in the data folder — see [Fixing a wrong sector](#fixing-a-wrong-sector) |
+| "The backup folder … is not available" | The synced folder is unplugged or not finished syncing. Reconnect it. MoneyTor will not write a second copy |
 
 ---
 

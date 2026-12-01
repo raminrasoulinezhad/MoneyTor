@@ -53,6 +53,8 @@ class SettingsDialog(QDialog):
     themeToggleRequested = Signal()  # user asked to switch dark <-> light
     exportRequested = Signal()  # user asked to write a report
     launchAtLoginRequested = Signal(bool)  # user ticked/unticked start at login
+    storageChooseRequested = Signal()  # user wants to pick a synced folder
+    storageClearRequested = Signal()  # user wants data back on this computer
     # A person's income range changed: (person id, bracket key or None).
     taxBracketRequested = Signal(str, object)
 
@@ -63,7 +65,7 @@ class SettingsDialog(QDialog):
         self.setObjectName("SettingsDialog")
         self.setWindowTitle("MoneyTor settings")
         self.setModal(True)
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(520)
         self.tax_pickers: dict[str, QComboBox] = {}
 
         outer = QVBoxLayout(self)
@@ -74,6 +76,7 @@ class SettingsDialog(QDialog):
         outer.addWidget(self._build_privacy())
         outer.addWidget(self._build_startup())
         outer.addWidget(self._build_taxes())
+        outer.addWidget(self._build_backup())
         outer.addWidget(self._build_data())
 
         self._error = QLabel("")
@@ -94,7 +97,7 @@ class SettingsDialog(QDialog):
 
     # -- public API --------------------------------------------------------- #
 
-    def sync(
+    def sync(  # pylint: disable=too-many-arguments
         self,
         *,
         private: bool,
@@ -104,6 +107,8 @@ class SettingsDialog(QDialog):
         launch_supported: bool,
         launch_note: str,
         tax_people: Sequence[TaxPerson] = (),
+        storage_label: str = "On this computer only",
+        storage_can_clear: bool = False,
     ) -> None:
         """Render the dialog from the window's current state.
 
@@ -117,6 +122,8 @@ class SettingsDialog(QDialog):
         self._launch_note.setText(launch_note)
         self._theme_value.setText(theme_name)
         self.theme_button.setText(f"Switch to {other_theme_name}")
+        self.storage_path.setText(storage_label)
+        self.storage_clear.setEnabled(storage_can_clear)
         self._sync_taxes(tax_people)
 
     def show_error(self, message: str) -> None:
@@ -230,6 +237,46 @@ class SettingsDialog(QDialog):
         self.tax_pickers[person_id] = picker
         layout.addWidget(picker)
         return row
+
+    def _build_backup(self) -> QWidget:
+        section, layout = _section("Backup")
+        note = QLabel(
+            "Portfolio snapshots, preferences, sector and listing files, reports, "
+            "and brokerage refresh tokens are stored in this folder. Point it at "
+            "a folder MEGA, Google Drive, or any other app already syncs. Leave "
+            "it unset to keep them in the private .cache folder on this computer."
+        )
+        note.setObjectName("SettingsNote")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        self.storage_path = QLabel("On this computer only")
+        self.storage_path.setObjectName("CardSubtitle")
+        self.storage_path.setWordWrap(True)
+        self.storage_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self.storage_path)
+
+        row = QHBoxLayout()
+        self.storage_choose = QPushButton("Choose folder…")
+        self.storage_choose.clicked.connect(self.storageChooseRequested.emit)
+        self.storage_clear = QPushButton("Keep on this computer")
+        self.storage_clear.clicked.connect(self.storageClearRequested.emit)
+        self.storage_clear.setEnabled(False)
+        row.addWidget(self.storage_choose)
+        row.addWidget(self.storage_clear)
+        row.addStretch(1)
+        layout.addLayout(row)
+
+        detail = QLabel(
+            "MoneyTor copies every file, checks it byte for byte, and only then "
+            "removes the original. A backup stays in .cache/backups. If the "
+            "folder is unplugged later, MoneyTor stops and does not start a "
+            "second copy."
+        )
+        detail.setObjectName("SettingsNote")
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        return section
 
     def _build_data(self) -> QWidget:
         section, layout = _section("Data")

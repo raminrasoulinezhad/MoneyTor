@@ -32,7 +32,7 @@ def format_quantity(quantity: Decimal, places: int | None = None) -> str:
 
 
 # Display overrides for asset-class labels (the value is the enum's .value).
-_ASSET_CLASS_LABELS = {"fixed_income": "Cash"}
+_ASSET_CLASS_LABELS = {"fixed_income": "Cash", "etf": "ETF/Index"}
 
 
 def format_asset_class(asset_class: str) -> str:

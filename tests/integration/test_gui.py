@@ -203,6 +203,11 @@ def test_dashboard_has_two_charts_with_default_modes(qtbot) -> None:
     window = _window(qtbot)
     assert window.dashboard.left_chart.selector.currentText() == "Holdings"
     assert window.dashboard.right_chart.selector.currentText() == "Sectors"
+    names = [
+        window.dashboard.left_chart.selector.itemText(i)
+        for i in range(window.dashboard.left_chart.selector.count())
+    ]
+    assert "Listing market" in names and "Gain or loss" in names
     assert "Allocation" in window.dashboard.left_chart._body.text()
     assert "Sectors" in window.dashboard.right_chart._body.text()
 
@@ -599,6 +604,45 @@ def test_settings_dialog_exports_report(qtbot, monkeypatch, tmp_path) -> None:
 
     assert target.exists() and target.read_bytes().startswith(b"%PDF")
     assert target.with_suffix(".md").exists()
+
+
+def test_settings_moves_data_after_confirmation(qtbot, monkeypatch, tmp_path) -> None:
+    from moneytor.persistence.storage import AppStorage
+    from moneytor.ui import main_window as mw
+
+    local = tmp_path / "local"
+    local.mkdir()
+    (local / "snapshot.json").write_text('{"version": 5}', encoding="utf-8")
+    (local / "tokens.json").write_text("{}", encoding="utf-8")
+    dest = tmp_path / "synced" / "MoneyTor"
+    storage = AppStorage(local)
+    window = _window(qtbot)
+    window.attach_storage(storage)
+    dialog = window.open_settings()
+    qtbot.addWidget(dialog)
+    assert dialog.storage_path.text() == "On this computer only"
+    assert not dialog.storage_clear.isEnabled()
+
+    monkeypatch.setattr(mw.QFileDialog, "getExistingDirectory", lambda *a, **k: str(dest.parent))
+    monkeypatch.setattr(
+        mw.QMessageBox, "question", lambda *a, **k: mw.QMessageBox.StandardButton.Yes
+    )
+    monkeypatch.setattr(mw.QMessageBox, "information", lambda *a, **k: None)
+
+    # The user picked the parent; MoneyTor should not invent a child folder.
+    dialog.storage_choose.click()
+
+    assert storage.external == dest.parent.resolve()
+    assert (dest.parent / "snapshot.json").read_text(encoding="utf-8") == '{"version": 5}'
+    assert not (local / "snapshot.json").exists()
+    assert dialog.storage_path.text() == str(dest.parent.resolve())
+    assert dialog.storage_clear.isEnabled()
+
+    dialog.storage_clear.click()
+
+    assert storage.external is None
+    assert (local / "snapshot.json").is_file()
+    assert dialog.storage_path.text() == "On this computer only"
 
 
 def test_settings_dialog_cancelled_export_writes_nothing(qtbot, monkeypatch, tmp_path) -> None:

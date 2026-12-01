@@ -46,6 +46,7 @@ from moneytor.domain.models import Account, Person
 from moneytor.fx.live import SnapshotFxProvider
 from moneytor.persistence import SnapshotCache
 from moneytor.persistence.preferences import PreferencesStore
+from moneytor.persistence.storage import AppStorage, DataDirectoryUnavailable
 from moneytor.persistence.token_store import TokenStore
 
 from .main_window import MainWindow
@@ -66,33 +67,35 @@ _SECTOR_MAP_PATH = Path(".cache") / "sectors.json"
 _LISTINGS_PATH = Path(".cache") / "listings.json"
 
 
-def _load_sector_map() -> SectorMap:
+def _load_sector_map(path: Path | None = None) -> SectorMap:
     """The bundled ticker->sector defaults, overlaid with the user's file.
 
     The user's entries win, so a wrong or outdated default can always be
     corrected locally without editing the package.
     """
+    source = _SECTOR_MAP_PATH if path is None else path
     overrides: Mapping[str, str] = {}
-    if _SECTOR_MAP_PATH.exists():
+    if source.exists():
         try:
-            overrides = SectorMap.from_file(_SECTOR_MAP_PATH).sectors
+            overrides = SectorMap.from_file(source).sectors
         except (OSError, ValueError) as exc:
-            _LOG.warning("Ignoring invalid sector map %s: %s", _SECTOR_MAP_PATH, exc)
+            _LOG.warning("Ignoring invalid sector map %s: %s", source, exc)
     return SectorMap({**DEFAULT_SECTORS, **overrides})
 
 
-def _load_asset_map() -> AssetMap:
+def _load_asset_map(path: Path | None = None) -> AssetMap:
     """The bundled one-company-two-tickers groups, plus the user's own.
 
     The bundled groups come first, so a ticker the user lists again keeps its
     bundled grouping rather than being split off.
     """
+    source = _LISTINGS_PATH if path is None else path
     groups: list[list[str]] = [list(g) for g in EQUIVALENT_LISTINGS]
-    if _LISTINGS_PATH.exists():
+    if source.exists():
         try:
-            groups.extend(AssetMap.groups_from_file(_LISTINGS_PATH))
+            groups.extend(AssetMap.groups_from_file(source))
         except (OSError, ValueError) as exc:
-            _LOG.warning("Ignoring invalid listing groups %s: %s", _LISTINGS_PATH, exc)
+            _LOG.warning("Ignoring invalid listing groups %s: %s", source, exc)
     return AssetMap.from_groups(groups)
 
 
@@ -245,6 +248,18 @@ def _load_settings_safely() -> tuple[Settings, ConfigError | None]:
         return Settings(app_password=read_app_password()), exc
 
 
+def _follow_storage(
+    storage: AppStorage,
+    cache: SnapshotCache,
+    token_store: TokenStore,
+    window: MainWindow,
+) -> None:
+    """Point the open stores at the folder a move just switched to."""
+    cache.repoint(storage.snapshot_path)
+    token_store.repoint(storage.token_path)
+    window.repoint_preferences(storage.preferences_path)
+
+
 def run_app(argv: list[str] | None = None) -> int:
     """Create the QApplication, show the cockpit, and run the event loop."""
     app = QApplication.instance() or QApplication(argv or sys.argv)
@@ -252,7 +267,7 @@ def run_app(argv: list[str] | None = None) -> int:
     return app.exec()
 
 
-def build_window() -> MainWindow:
+def build_window() -> MainWindow:  # pylint: disable=too-many-statements
     """Wire settings, cache, connectors and the window; show it, and return it.
 
     Everything ``run_app`` does short of entering the event loop, so tests can
@@ -268,8 +283,10 @@ def build_window() -> MainWindow:
     # Configure logging with secret redaction before anything can log.
     setup_logging(settings.log_level, settings.secret_values())
     currency = settings.display_currency
-    cache = SnapshotCache()
-    token_store = TokenStore()
+    # Resumes an interrupted folder move before any store opens a file.
+    storage = AppStorage()
+    cache = SnapshotCache(storage.snapshot_path)
+    token_store = TokenStore(storage.token_path)
     has_credentials = bool(settings.people)
     # Created on the GUI thread; its dialog is marshalled there when a worker
     # thread requests a 2FA code during a Wealthsimple login.
@@ -277,9 +294,11 @@ def build_window() -> MainWindow:
     # One provider instance, shared with the window and refreshed on every fetch
     # so USD<->CAD stays reasonably current without a live feed.
     provider = SnapshotFxProvider(_FALLBACK_USD_CAD)
-    sector_map = _load_sector_map()
+    sector_map = _load_sector_map(storage.sectors_path)
 
     def loader(report: ProgressFn | None = None) -> tuple[Person, ...]:
+        # A missing sync folder must not be recreated by a refresh.
+        storage.ensure_available()
         if config_error is not None:
             # Never fall back to the demo portfolio here: it used to be fetched
             # and then saved over the user's real cache.
@@ -306,9 +325,11 @@ def build_window() -> MainWindow:
         provider=provider,
         display_currency=currency,
         loader=loader,
-        asset_map=_load_asset_map(),
-        preferences=PreferencesStore(),
+        asset_map=_load_asset_map(storage.listings_path),
+        preferences=PreferencesStore(storage.preferences_path),
     )
+    storage.add_listener(lambda: _follow_storage(storage, cache, token_store, window))
+    window.attach_storage(storage)
     otp_provider.parent_widget = window  # center the 2FA dialog on the window
     window.closing.connect(otp_provider.cancel)
     if config_error is not None:
@@ -320,6 +341,15 @@ def build_window() -> MainWindow:
     window.showMaximized()
 
     def load_data() -> None:
+        try:
+            storage.ensure_available()
+        except DataDirectoryUnavailable as exc:
+            current = window.banner.message
+            text = str(exc) if not current else f"{current} {exc}"
+            window.banner.show_message(text)
+            return
+        if storage.startup_warning and not window.banner.message:
+            window.banner.show_message(storage.startup_warning)
         # Re-apply the sector overrides on cached loads too — the cache predates
         # any edits to sectors.json, and brokers that omit sectors (Wealthsimple)
         # would otherwise stay "Unknown" until the next live fetch.

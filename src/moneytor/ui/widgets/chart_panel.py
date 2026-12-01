@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from moneytor.ui.charts import holdings_pie_html, sector_pie_html
+from moneytor.ui.charts import MODES, chart_html, slice_labels
 from moneytor.ui.theme.tokens import DARK, ThemeTokens
 from moneytor.ui.viewmodels import HoldingRow
 
@@ -60,9 +60,9 @@ class ChartPanel(QWidget):
         title.setObjectName("PanelTitle")
         self.selector = QComboBox()
         self.selector.setObjectName("ChartSelector")
-        self.selector.addItems([_HOLDINGS, _SECTORS])
+        self.selector.addItems(list(MODES))
         # Set the starting mode before wiring the signal (no spurious rerender).
-        if default_mode in (_HOLDINGS, _SECTORS):
+        if default_mode in MODES:
             self.selector.setCurrentText(default_mode)
         self.selector.currentTextChanged.connect(self._rerender)
         header.addWidget(title)
@@ -106,18 +106,13 @@ class ChartPanel(QWidget):
         if not rows:
             self._show_text("No holdings for this selection.")
             return
-        by_sector = self.selector.currentText() == _SECTORS
+        mode = self.selector.currentText()
         if self._ensure_webview():
             height = self._chart_height()
-            html = (
-                sector_pie_html(rows, self._tokens, height)
-                if by_sector
-                else holdings_pie_html(rows, self._tokens, height)
-            )
             self._rendered_height = height
-            self._render_html(html)
+            self._render_html(chart_html(mode, rows, self._tokens, height))
         else:
-            self._show_text(_summary(rows, by_sector))
+            self._show_text(_summary(rows, mode))
 
     def _render_html(self, html: str) -> None:
         """Load Plotly HTML via a temp file.
@@ -181,9 +176,9 @@ class ChartPanel(QWidget):
         return True
 
 
-def _summary(rows: Sequence[HoldingRow], by_sector: bool = False) -> str:
-    """A compact textual allocation summary for headless/fallback rendering."""
-    if by_sector:
+def _summary(rows: Sequence[HoldingRow], mode: str) -> str:
+    """A compact textual summary for headless/fallback rendering."""
+    if mode == _SECTORS:
         totals: dict[str, Decimal] = {}
         for row in rows:
             key = row.sector or "Unknown"
@@ -191,6 +186,9 @@ def _summary(rows: Sequence[HoldingRow], by_sector: bool = False) -> str:
         ordered = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:4]
         parts = [name for name, _ in ordered]
         return "Sectors — " + "  ·  ".join(parts)
-    top = rows[: min(4, len(rows))]
-    parts = [f"{row.symbol} {row.allocation_pct}" for row in top]
-    return "Allocation — " + "  ·  ".join(parts)
+    if mode == _HOLDINGS:
+        top = rows[: min(4, len(rows))]
+        parts = [f"{row.symbol} {row.allocation_pct}" for row in top]
+        return "Allocation — " + "  ·  ".join(parts)
+    parts = slice_labels(mode, rows)[:4]
+    return f"{mode} — " + "  ·  ".join(parts)

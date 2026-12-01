@@ -231,6 +231,29 @@ def test_export_from_cached_data_carries_the_data_date_not_today(home: Path, qtb
 # --------------------------------------------------------------------------- #
 
 
+def test_launch_reads_the_synced_folder_and_does_not_recreate_a_missing_one(
+    home: Path, qtbot
+) -> None:
+    external = home.parent / f"synced-{home.name}"
+    external.mkdir()
+    SnapshotCache(external / "snapshot.json").save(_real_people(), CAD, as_of="2026-10-01 09:30")
+    cache = home / ".cache"
+    cache.mkdir()
+    (cache / "storage.json").write_text(
+        '{"version": 1, "data_directory": "' + str(external) + '"}\n',
+        encoding="utf-8",
+    )
+    window = _start(qtbot)
+    assert _symbols(window) == ["REAL", "CASH:CAD"]
+
+    window.close()
+    external.rename(home.parent / f"unmounted-{home.name}")
+    blocked = _start(qtbot)
+    assert "not available" in blocked.banner.message
+    assert not external.exists()
+    assert blocked.dashboard.table.rowCount() == 0
+
+
 def test_income_range_is_kept_across_restarts(home: Path, qtbot) -> None:
     import stat
 

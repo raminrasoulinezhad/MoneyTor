@@ -148,6 +148,10 @@ class SnapshotCache:
     def __init__(self, path: str | Path = DEFAULT_CACHE_PATH) -> None:
         self._path = Path(path)
 
+    def repoint(self, path: str | Path) -> None:
+        """Read and write ``path`` from now on. Does not move the file."""
+        self._path = Path(path)
+
     def save(
         self,
         people: tuple[Person, ...],

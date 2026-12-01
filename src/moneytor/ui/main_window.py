@@ -40,6 +40,12 @@ from moneytor.domain.models import Person
 from moneytor.fx.errors import FxError
 from moneytor.fx.provider import FxProvider
 from moneytor.persistence.preferences import Preferences, PreferencesStore
+from moneytor.persistence.storage import (
+    AppStorage,
+    DataDirectoryUnavailable,
+    MoveResult,
+    StorageError,
+)
 from moneytor.reporting import build_report, render_markdown, write_pdf
 from moneytor.tax.rates import ONTARIO_2026, TaxBracket
 from moneytor.ui.theme import Theme, stylesheet_for, tokens_for
@@ -123,6 +129,9 @@ class MainWindow(QMainWindow):
         self._preferences_store = preferences
         self._preferences = preferences.load() if preferences is not None else Preferences()
         self._settings_dialog: SettingsDialog | None = None
+        # None in tests that build a window without a data folder. The real
+        # app attaches one in build_window.
+        self._storage: AppStorage | None = None
 
         self._build_toolbar()
         self._build_body()
@@ -347,6 +356,8 @@ class MainWindow(QMainWindow):
         markdown = pdf.with_suffix(".md")
         write_pdf(report, pdf)
         markdown.write_text(render_markdown(report), encoding="utf-8")
+        pdf.chmod(0o600)
+        markdown.chmod(0o600)
         return markdown, pdf
 
     def apply_theme(self, theme: Theme) -> None:
@@ -412,8 +423,20 @@ class MainWindow(QMainWindow):
         dialog.themeToggleRequested.connect(self.toggle_theme)
         dialog.exportRequested.connect(self._on_export)
         dialog.launchAtLoginRequested.connect(self._on_launch_at_login_requested)
+        dialog.storageChooseRequested.connect(self._on_storage_choose)
+        dialog.storageClearRequested.connect(self._on_storage_clear)
         dialog.taxBracketRequested.connect(self.set_tax_bracket)
         return dialog
+
+    def attach_storage(self, storage: AppStorage) -> None:
+        """Use ``storage`` for the backup-folder setting and for new reports."""
+        self._storage = storage
+        self._sync_settings()
+
+    def repoint_preferences(self, path: Path) -> None:
+        """Keep saving preferences into the folder a move just switched to."""
+        if self._preferences_store is not None:
+            self._preferences_store.repoint(path)
 
     def set_tax_bracket(self, person_id: str, bracket_key: object) -> None:
         """Record ``person_id``'s income range (a bracket key, or None to clear).
@@ -460,6 +483,8 @@ class MainWindow(QMainWindow):
                 TaxPerson(p.id, p.name, self._preferences.tax_brackets.get(p.id))
                 for p in self._people
             ),
+            storage_label=_storage_label(self._storage),
+            storage_can_clear=self._storage is not None and self._storage.external is not None,
         )
 
     def _on_launch_at_login_requested(self, enabled: bool) -> None:
@@ -473,12 +498,75 @@ class MainWindow(QMainWindow):
         # registered rather than what was asked for.
         self._sync_settings()
 
+    def _on_storage_choose(self) -> None:
+        self._change_storage(clear=False)
+
+    def _on_storage_clear(self) -> None:
+        self._change_storage(clear=True)
+
+    def _change_storage(self, *, clear: bool) -> None:
+        dialog = self._settings_dialog
+        storage = self._storage
+        if dialog is None or storage is None:
+            return
+        dialog.clear_error()
+        parent = self._modal_parent()
+        dest: Path | None
+        if clear:
+            if storage.external is None:
+                return
+            dest = None
+            prompt = _storage_prompt(storage, None)
+        else:
+            start = str(storage.external or Path.home())
+            chosen = QFileDialog.getExistingDirectory(parent, "Choose a synced folder", start)
+            if not chosen:
+                return
+            dest = Path(chosen)
+            prompt = _storage_prompt(storage, dest)
+        if not _confirm(parent, "Move MoneyTor data", prompt):
+            return
+        self._apply_storage(dest, abandon=False)
+
+    def _apply_storage(self, dest: Path | None, *, abandon: bool) -> None:
+        dialog = self._settings_dialog
+        storage = self._storage
+        if dialog is None or storage is None:
+            return
+        try:
+            result = storage.set_data_directory(dest, abandon_missing=abandon)
+        except DataDirectoryUnavailable as exc:
+            if abandon or dest is None:
+                dialog.show_error(str(exc))
+                return
+            prompt = (
+                f"{exc}\n\nChoose this folder anyway? Files that are only in the "
+                "old folder will stay there until it is back."
+            )
+            if not _confirm(self._modal_parent(), "Folder unavailable", prompt):
+                dialog.show_error(str(exc))
+                return
+            self._apply_storage(dest, abandon=True)
+            return
+        except StorageError as exc:
+            dialog.show_error(str(exc))
+            return
+        self._sync_settings()
+        QMessageBox.information(self._modal_parent(), "Backup folder", _storage_done(result))
+
     def _on_export(self) -> None:
         # Parent to the settings dialog while it is up: it is application-modal,
         # so a file chooser parented to the window behind it would not accept input.
         parent = self._modal_parent()
+        start = "moneytor-report.pdf"
+        if self._storage is not None and self._storage.external is not None:
+            try:
+                start = str(self._storage.default_report_path())
+            except StorageError as exc:
+                self._report_error(str(exc))
+                return
         path, _ = QFileDialog.getSaveFileName(
-            parent, "Export portfolio report", "moneytor-report.pdf", "PDF Files (*.pdf)"
+            parent, "Export portfolio report", start, "PDF Files (*.pdf)"
         )
         if not path:
             return
@@ -567,7 +655,11 @@ class MainWindow(QMainWindow):
 
     def _on_reload_failed(self, exc: object) -> None:
         self.progress.finish()
-        detail = str(exc) if isinstance(exc, ConnectorError | ConfigError) else "Unexpected error."
+        detail = (
+            str(exc)
+            if isinstance(exc, ConnectorError | ConfigError | StorageError)
+            else "Unexpected error."
+        )
         self.banner.show_message(f"Could not refresh data: {detail}")
 
 
@@ -580,3 +672,58 @@ def _sidebar_model(
 
 def _default_clock() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def _storage_label(storage: AppStorage | None) -> str:
+    if storage is None or storage.external is None:
+        return "On this computer only"
+    return str(storage.external)
+
+
+def _storage_prompt(storage: AppStorage, dest: Path | None) -> str:
+    try:
+        names = storage.relocatable_files()
+    except StorageError as exc:
+        return str(exc)
+    where = "this computer's private folder" if dest is None else str(dest)
+    lines = [f"Move MoneyTor's saved data to\n{where}?", ""]
+    if names:
+        lines.append("These files move:")
+        lines.extend(f"• {name}" for name in names)
+        lines.append("")
+        if "tokens.json" in names:
+            lines.append("This includes brokerage refresh tokens. Use a private folder.")
+            lines.append("")
+    else:
+        lines.append("Nothing is stored yet. New portfolio data and reports will go there.")
+        lines.append("")
+    lines.append(
+        "A backup stays in .cache/backups. Originals are removed only after the copies match."
+    )
+    return "\n".join(lines)
+
+
+def _storage_done(result: MoveResult) -> str:
+    where = (
+        "this computer's private folder"
+        if result.data_directory is None
+        else str(result.data_directory)
+    )
+    lines = [f"Data is stored in {where}."]
+    if result.moved:
+        lines.append(f"Moved {len(result.moved)} file(s).")
+    if result.backup_directory is not None:
+        lines.append(f"Backup: {result.backup_directory}")
+    lines.extend(result.warnings)
+    return "\n".join(lines)
+
+
+def _confirm(parent: QWidget, title: str, text: str) -> bool:
+    answer = QMessageBox.question(
+        parent,
+        title,
+        text,
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    return answer == QMessageBox.StandardButton.Yes

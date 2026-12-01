@@ -155,6 +155,21 @@ _CLASS_SECTORS: dict[AssetClass, str] = {
 }
 
 
+# "ETF" or "Index Fund" in the security name. Brokers sometimes file these as a
+# generic type; they are a wrapper, not a single stock.
+_FUND_NAME = re.compile(r"\b(?:ETF|Index Fund)\b", re.IGNORECASE)
+_NOT_A_FUND = frozenset(
+    {AssetClass.CASH, AssetClass.GIC, AssetClass.FIXED_INCOME, AssetClass.CRYPTO}
+)
+
+
+def fund_asset_class(asset_class: AssetClass, name: str) -> AssetClass:
+    """Keep an ETF or index fund as a fund. Its mix depends on what it holds."""
+    if asset_class in _NOT_A_FUND or _FUND_NAME.search(name) is None:
+        return asset_class
+    return AssetClass.ETF
+
+
 def classify_sector(symbol: str, asset_class: AssetClass, sector: str) -> str:
     """Resolve a holding's display sector, applying fixed overrides.
 
@@ -297,6 +312,9 @@ class SectorMap:
 def apply_sector_map(people: Sequence[Person], sector_map: SectorMap) -> tuple[Person, ...]:
     """Give every holding a normalized sector, in strict precedence order.
 
+    An ETF or index fund filed as equity or as a generic type is reclassified
+    as a fund. The wrapper is not a stock; what it holds is a separate question.
+
     For each holding the sector is the first of:
 
     1. its own broker-reported sector, normalized;
@@ -321,7 +339,10 @@ def apply_sector_map(people: Sequence[Person], sector_map: SectorMap) -> tuple[P
     def resolve(holding: Holding) -> Holding:
         key = _strip_exchange_suffix(holding.symbol.strip().upper())
         sector = normalize_sector(holding.sector) or known.get(key) or sector_map.get(key)
-        return holding if sector == holding.sector else replace(holding, sector=sector)
+        asset_class = fund_asset_class(holding.asset_class, holding.name)
+        if sector == holding.sector and asset_class is holding.asset_class:
+            return holding
+        return replace(holding, sector=sector, asset_class=asset_class)
 
     def fill(account: Account) -> Account:
         return replace(account, holdings=tuple(resolve(h) for h in account.holdings))

@@ -52,6 +52,10 @@ class PreferencesStore:
     def __init__(self, path: str | Path = DEFAULT_PREFERENCES_PATH) -> None:
         self._path = Path(path)
 
+    def repoint(self, path: str | Path) -> None:
+        """Read and write ``path`` from now on. Does not move the file."""
+        self._path = Path(path)
+
     def load(self) -> Preferences:
         """The saved preferences, or defaults if there are none usable."""
         try:

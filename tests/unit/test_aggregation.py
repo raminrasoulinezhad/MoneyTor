@@ -334,6 +334,29 @@ def test_sector_map_fills_only_empty_sectors() -> None:
     assert filled[1].accounts[0].holdings[0].sector == "Broker Sector"  # not overwritten
 
 
+def test_etf_and_index_fund_names_are_classified_as_funds() -> None:
+    # Wealthsimple files some ETFs as a generic type. The name is the signal,
+    # and a fund is not equity: the exposure is whatever it holds.
+    etf = replace(
+        _holding("VTI", "NYSE", CAD, "1", "10"),
+        asset_class=AssetClass.OTHER,
+        name="Vanguard Total Stock Market ETF",
+    )
+    index = replace(
+        _holding("XIC", "TSX", CAD, "1", "10"),
+        name="iShares Core S&P/TSX Capped Composite Index Fund",
+    )
+    stock = replace(_holding("NFLX", "NASDAQ", CAD, "1", "10"), name="Netflix Inc")
+
+    def kind(holding: Holding) -> AssetClass:
+        people = apply_sector_map((_person_with(holding),), SectorMap())
+        return people[0].accounts[0].holdings[0].asset_class
+
+    assert kind(etf) is AssetClass.ETF
+    assert kind(index) is AssetClass.ETF
+    assert kind(stock) is AssetClass.EQUITY
+
+
 def test_sector_map_unmapped_symbol_stays_empty() -> None:
     filled = apply_sector_map((_person_with(_holding("ZZZ", "TSX", CAD, "1", "10")),), SectorMap())
     assert filled[0].accounts[0].holdings[0].sector == ""
