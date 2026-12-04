@@ -25,6 +25,8 @@ payloads, validated as they are mapped into typed domain models below.
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -43,7 +45,12 @@ from ._parse import to_currency as _currency
 from ._parse import to_decimal as _decimal
 from .errors import AuthError, ConnectorError, FetchError, RateLimitError
 
+_LOG = logging.getLogger(__name__)
 _LOGIN_HOST = "https://login.questrade.com"
+# A refresh asks for every account, then its positions, balances and symbols.
+# Questrade answers 429 when that burst is too fast; wait and retry before
+# failing the whole fetch.
+_RATE_LIMIT_WAITS = (1.0, 2.0, 4.0)
 _INSTITUTION_KEY = Institution.QUESTRADE.value
 
 _ACCOUNT_TYPES: dict[str, AccountType] = {
@@ -71,6 +78,18 @@ _SECURITY_TYPES: dict[str, AssetClass] = {
     "Bond": AssetClass.FIXED_INCOME,
     "MutualFund": AssetClass.OTHER,
 }
+
+
+def _number(value: Any, where: str) -> Decimal:
+    """A Questrade number, or zero when the field is JSON null.
+
+    ``dict.get(key, 0)`` does not help: the key is present and its value is
+    null. A lot with no cost, no quote, or no cash figure must not abort the
+    refresh of every other account.
+    """
+    if value is None:
+        return Decimal("0")
+    return _decimal(value, where)
 
 
 def _price(value: Any, currency: Currency) -> Money | None:
@@ -209,17 +228,20 @@ class QuestradeConnector:
         info = symbols.get(node.get("symbolId"))
         if info is None:
             raise FetchError(f"Missing symbol info for position {node.get('symbol')!r}.")
+        symbol = str(node.get("symbol") or "")
+        if node.get("currentMarketValue") is None:
+            _LOG.warning("Questrade sent no market value for %s; counting it as zero.", symbol)
         return Holding(
-            symbol=str(node["symbol"]),
+            symbol=symbol,
             name=info.name,
             sector=info.sector,
             high_52w=info.high_52w,
             exchange="",
             asset_class=info.asset_class,
-            quantity=_decimal(node.get("openQuantity", 0), "position.openQuantity"),
-            book_value=Money(_decimal(node.get("totalCost", 0), "totalCost"), info.currency),
+            quantity=_number(node.get("openQuantity"), "position.openQuantity"),
+            book_value=Money(_number(node.get("totalCost"), "totalCost"), info.currency),
             market_value=Money(
-                _decimal(node.get("currentMarketValue", 0), "currentMarketValue"),
+                _number(node.get("currentMarketValue"), "currentMarketValue"),
                 info.currency,
             ),
             dividend_yield=info.dividend_yield,
@@ -234,7 +256,7 @@ class QuestradeConnector:
                 currency = Currency(entry["currency"])
             except (KeyError, ValueError):
                 continue  # ignore unsupported currencies for cash
-            by_currency[currency] = _decimal(entry.get("cash", 0), "balance.cash")
+            by_currency[currency] = _number(entry.get("cash"), "balance.cash")
 
         if not by_currency:
             return Money.zero(Currency.CAD), ()
@@ -277,16 +299,23 @@ class QuestradeConnector:
 
     def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
         assert self._session is not None  # guarded by callers
-        try:
-            response = self._client.get(
-                f"{self._session.api_server}{path}",
-                headers={"Authorization": f"Bearer {self._session.access_token}"},
-                params=params,
-            )
-        except httpx.HTTPError as exc:
-            raise FetchError(f"Questrade request to {path} failed: {exc}.") from exc
-        self._raise_for_status(response)
-        return response.json()
+        waits = iter(_RATE_LIMIT_WAITS)
+        while True:
+            try:
+                response = self._client.get(
+                    f"{self._session.api_server}{path}",
+                    headers={"Authorization": f"Bearer {self._session.access_token}"},
+                    params=params,
+                )
+            except httpx.HTTPError as exc:
+                raise FetchError(f"Questrade request to {path} failed: {exc}.") from exc
+            if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+                self._raise_for_status(response)
+                return response.json()
+            try:
+                time.sleep(next(waits))
+            except StopIteration:
+                self._raise_for_status(response)
 
     @staticmethod
     def _raise_for_status(response: httpx.Response) -> None:

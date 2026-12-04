@@ -12,7 +12,7 @@ import moneytor
 
 
 def test_version_is_exposed() -> None:
-    assert moneytor.__version__ == "1.11.1"
+    assert moneytor.__version__ == "1.11.2"
 
 
 def test_package_metadata_version_matches_dunder_version() -> None:

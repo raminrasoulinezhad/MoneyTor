@@ -227,7 +227,37 @@ def test_fetch_accounts_maps_payload(tmp_path: Path) -> None:
     assert usd_cash.market_value == Money.of("250.00", Currency.USD)
 
 
-def test_rate_limit_raises(tmp_path: Path) -> None:
+def test_null_questrade_numbers_do_not_abort_the_refresh(tmp_path: Path) -> None:
+    # Questrade sends null for a figure it does not have. Each of these used
+    # to stop the whole refresh with "Invalid number".
+    position = {
+        **_POSITIONS["positions"][0],
+        "openQuantity": None,
+        "totalCost": None,
+        "currentMarketValue": None,
+    }
+    balances = {"perCurrencyBalances": [{"currency": "CAD", "cash": None}]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/positions"):
+            return httpx.Response(200, json={"positions": [position]})
+        if request.url.path.endswith("/balances"):
+            return httpx.Response(200, json=balances)
+        return _handler(request)
+
+    connector = _connector(tmp_path, handler)
+    connector.authenticate()
+    account = connector.fetch_accounts()[0]
+    aapl = next(h for h in account.holdings if h.symbol == "AAPL")
+    assert aapl.quantity == Decimal("0")
+    assert aapl.book_value == Money.of("0", Currency.USD)
+    assert aapl.market_value == Money.of("0", Currency.USD)
+    assert account.cash == Money.of("0", Currency.CAD)
+
+
+def test_rate_limit_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("moneytor.connectors.questrade.time.sleep", lambda _seconds: None)
+
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/accounts":
             return httpx.Response(429, json={"message": "slow down"})
