@@ -97,7 +97,9 @@ anything you must show: `sed "s/$word/<NAME>/Ig"`.
 - Branches on GitHub: `git ls-remote --heads origin`. Local `origin/*`
   refs may be stale; `git fetch --prune` before trusting `git branch -r`.
 - Secrets in history: `uvx gitleaks git --no-banner` (step 1's pre-commit run
-  covers only the working tree).
+  covers only the working tree). The permission system may block this or
+  `git fetch --prune`; if so, list it under "needs the owner" rather than
+  working around the block.
 
 ### B. Dead code and debt
 - `uv run --with vulture vulture src tests --min-confidence 60`, then confirm
@@ -166,7 +168,9 @@ Sort the findings into tiers and show them to the owner before fixing anything:
 | T4 | Style, refactors, upgrades, config changes | List only, unless the owner asks |
 
 Mark each finding **fix now** or **needs a decision** (anything in the
-"never without a yes" list). Stop and wait for the owner's answer.
+"never without a yes" list). If the owner asked for an audit, stop here. If
+they asked you to clean up, show the list and go straight on with the
+fix-now items; only the needs-a-decision items wait for their answer.
 
 ## 4. Fix
 
@@ -175,6 +179,11 @@ Mark each finding **fix now** or **needs a decision** (anything in the
   nearest the change. Run the full baseline before each commit. Red means
   revert that fix, not patch around it.
 - A deletion must be preceded by a grep that shows no remaining use.
+- A pylint design limit (`too-many-*`) is fixed by moving code, not by a
+  disable. Check that the fix doesn't trip a neighbouring limit
+  (fewer public methods can mean more locals in the caller).
+- A justifying comment on an import goes at the end of that line. A comment
+  line inside the import block breaks ruff's import sorting.
 - Commit message: one plain sentence saying what changed and why, ending
   with a period. If the hooks reformat files, re-add them and commit again.
 
@@ -191,9 +200,18 @@ Mark each finding **fix now** or **needs a decision** (anything in the
    count may drop only by tests deleted as dead or duplicate.
 2. Bump the patch version in `src/moneytor/__init__.py` and
    `tests/unit/test_smoke.py`, then `uv sync --reinstall-package moneytor`.
-3. Privacy scan of everything outgoing: re-run lane A's name and `.env` value
-   checks against `git diff origin/main..HEAD` and
-   `git log origin/main..HEAD --format=%B`. Report counts only.
+3. Privacy scan of everything outgoing, counts only. Keep the name-word
+   check and the `.env` value check as two separate loops; one combined
+   loop is easy to get wrong:
+   ```bash
+   d=$(git diff origin/main..HEAD); m=$(git log origin/main..HEAD --format=%B)
+   grep -E '^MONEYTOR__PERSON[0-9]+__NAME=' .env | cut -d= -f2- | tr -d '"' | tr ' ' '\n' | \
+     awk 'length>=3' | sort -u | nl | while read i w; do
+     echo "name-word$i: diff=$(printf %s "$d" | grep -ciwF -- "$w") msg=$(printf %s "$m" | grep -ciwF -- "$w")"; done
+   ```
+   Then lane A's `.env` value loop over the same `$d` and `$m`. Short values
+   such as `CAD` match harmlessly; judge each by its key name, never by
+   printing it.
 4. Report to the owner: baseline vs final numbers, commits made, findings left
    for their decision. **Ask before pushing.** After a push, check
    `gh run list -L 2` until CI is green.
