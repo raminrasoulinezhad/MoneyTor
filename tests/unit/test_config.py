@@ -43,7 +43,6 @@ def test_defaults_when_environment_is_empty() -> None:
     settings = load_settings(env_file=None, environ={})
     assert settings.log_level == "INFO"
     assert settings.display_currency is Currency.CAD
-    assert settings.fx_provider == "static"
     assert settings.people == ()
     assert settings.app_password is None  # ungated when unset
 
@@ -63,21 +62,19 @@ def test_loads_full_person_credentials() -> None:
         env_file=None,
         environ={
             "MONEYTOR_DISPLAY_CURRENCY": "usd",
-            "MONEYTOR_FX_API_KEY": "fx-key",
             "MONEYTOR__casey__QUESTRADE_REFRESH_TOKEN": "qt-token",
             "MONEYTOR__casey__WEALTHSIMPLE_EMAIL": "r@example.com",
             "MONEYTOR__casey__WEALTHSIMPLE_PASSWORD": "ws-pass",
         },
     )
     assert settings.display_currency is Currency.USD
-    assert settings.fx_api_key is not None and settings.fx_api_key.reveal() == "fx-key"
     assert len(settings.people) == 1
     person = settings.people[0]
     assert person.person_id == "casey"
     assert person.wealthsimple_email == "r@example.com"
     assert person.wealthsimple_password is not None
     assert person.wealthsimple_password.reveal() == "ws-pass"
-    assert set(settings.secret_values()) == {"fx-key", "qt-token", "ws-pass"}
+    assert set(settings.secret_values()) == {"qt-token", "ws-pass"}
 
 
 def test_loads_from_env_file(tmp_path) -> None:
