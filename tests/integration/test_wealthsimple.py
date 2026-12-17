@@ -361,3 +361,172 @@ def test_graphql_errors_raise_fetch_error(tmp_path: Path) -> None:
     connector.authenticate()
     with pytest.raises(ConnectorError, match="errors"):
         connector.fetch_accounts()
+
+
+# --------------------------------------------------------------------------- #
+# Edge cases: odd payloads, paging, and failed requests
+# --------------------------------------------------------------------------- #
+
+
+def test_institution_is_wealthsimple(tmp_path: Path) -> None:
+    assert _connector(lambda r: httpx.Response(404), tmp_path).institution.value == "wealthsimple"
+
+
+def test_a_rejected_stored_token_falls_back_to_the_password(tmp_path: Path) -> None:
+    store = TokenStore(tmp_path / "tokens.json")
+    store.save("wealthsimple", "casey", "expired")
+    grants: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/oauth/v2/token"):
+            grant = json.loads(request.content)["grant_type"]
+            grants.append(grant)
+            if grant == "refresh_token":
+                return httpx.Response(400)
+            return httpx.Response(200, json={"access_token": "acc"})  # no refresh token
+        return _data_handler(request) or httpx.Response(404)
+
+    connector = WealthsimpleConnector(
+        person_id="casey",
+        email="r@example.com",
+        password=Secret("pw"),
+        token_store=store,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    connector.authenticate()
+    assert grants == ["refresh_token", "password"]
+    assert store.get("wealthsimple", "casey") == "expired"  # nothing new to store
+
+
+def test_an_empty_2fa_code_is_refused(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, headers={"x-wealthsimple-otp": "required"})
+
+    with pytest.raises(AuthError, match="No 2FA code"):
+        _connector(handler, tmp_path, otp_provider=lambda: "").authenticate()
+
+
+def test_a_token_response_without_access_token_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(AuthError, match="missing access_token"):
+        _connector(lambda r: httpx.Response(200, json={}), tmp_path).authenticate()
+
+
+@pytest.mark.parametrize("failing", ["/oauth/v2/token", "/oauth/v2/token/info"])
+def test_network_failures_during_login_are_connector_errors(tmp_path: Path, failing: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(failing):
+            raise httpx.ConnectError("no route", request=request)
+        if request.url.path.endswith("/oauth/v2/token"):
+            return httpx.Response(200, json=_TOKEN_OK)
+        return httpx.Response(404)
+
+    with pytest.raises(ConnectorError, match="request failed"):
+        _connector(handler, tmp_path).authenticate()
+
+
+def test_no_open_accounts_means_nothing_to_fetch(tmp_path: Path) -> None:
+    closed = copy.deepcopy(_ACCOUNTS)
+    edges = closed["data"]["identity"]["accounts"]["edges"]
+    closed["data"]["identity"]["accounts"]["edges"] = edges[1:]
+    connector = _connector(_handler_with({"Accounts": closed}), tmp_path)
+    connector.authenticate()
+    assert connector.fetch_accounts() == ()
+
+
+def _page(payload: dict, path: tuple[str, ...], *, more: bool) -> dict:
+    """A copy of ``payload`` whose connection at ``path`` says whether more pages follow."""
+    page = copy.deepcopy(payload)
+    node = page["data"]
+    for key in path:
+        node = node[key]
+    node["pageInfo"] = {"hasNextPage": more, "endCursor": "next" if more else None}
+    return page
+
+
+def test_accounts_and_positions_are_read_across_pages(tmp_path: Path) -> None:
+    pages = {
+        "Accounts": [
+            _page(_ACCOUNTS, ("identity", "accounts"), more=True),
+            _page(_ACCOUNTS, ("identity", "accounts"), more=False),
+        ],
+        "Positions": [
+            _page(_POSITIONS, ("identity", "financials", "current", "positions"), more=True),
+            _page(_POSITIONS, ("identity", "financials", "current", "positions"), more=False),
+        ],
+    }
+    cursors: list[object] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/graphql"):
+            body = json.loads(request.content)
+            operation = body["operationName"]
+            if operation in pages:
+                cursors.append(body["variables"]["cursor"])
+                return httpx.Response(200, json=pages[operation].pop(0))
+        return _handler_with({})(request)
+
+    connector = _connector(handler, tmp_path)
+    connector.authenticate()
+    accounts = connector.fetch_accounts()
+    assert [a.id for a in accounts] == ["tfsa-1", "tfsa-1"]
+    assert cursors == [None, "next", None, "next"]
+    assert len(accounts[0].holdings) == 2  # one position from each page
+
+
+def test_malformed_owners_and_balances_are_skipped(tmp_path: Path) -> None:
+    positions = copy.deepcopy(_POSITIONS)
+    node = positions["data"]["identity"]["financials"]["current"]["positions"]["edges"][0]["node"]
+    node["accounts"] = ["not-a-dict", {"id": ""}, {"id": "tfsa-1"}]
+    balances = {
+        "data": {
+            "accounts": [
+                "not-a-dict",
+                {"id": "tfsa-1", "custodianAccounts": [{"financials": {"balance": "n/a"}}]},
+            ]
+        }
+    }
+    connector = _connector(_handler_with({"Positions": positions, "Balances": balances}), tmp_path)
+    connector.authenticate()
+    account = connector.fetch_accounts()[0]
+    assert account.cash == Money.zero(Currency.CAD)  # no readable balance
+    assert [h.symbol for h in account.holdings] == ["VEQT"]
+
+
+def test_a_failed_52_week_lookup_is_skipped(tmp_path: Path) -> None:
+    holding = _fetch_one(tmp_path, {"SecurityMarketData": {"errors": [{"message": "x"}]}})
+    assert holding.high_52w is None
+
+
+def test_edges_that_are_not_a_list_mean_no_nodes(tmp_path: Path) -> None:
+    accounts = {"data": {"identity": {"accounts": {"edges": "n/a"}}}}
+    connector = _connector(_handler_with({"Accounts": accounts}), tmp_path)
+    connector.authenticate()
+    assert connector.fetch_accounts() == ()
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [(401, "unauthorized"), (429, "rate limit"), (500, "HTTP 500")],
+)
+def test_graphql_status_codes_map_to_errors(tmp_path: Path, status: int, message: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/graphql"):
+            return httpx.Response(status)
+        return _handler_with({})(request)
+
+    connector = _connector(handler, tmp_path)
+    connector.authenticate()
+    with pytest.raises(ConnectorError, match=message):
+        connector.fetch_accounts()
+
+
+def test_a_graphql_network_failure_is_a_connector_error(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/graphql"):
+            raise httpx.ReadTimeout("slow", request=request)
+        return _handler_with({})(request)
+
+    connector = _connector(handler, tmp_path)
+    connector.authenticate()
+    with pytest.raises(ConnectorError, match="GraphQL Accounts failed"):
+        connector.fetch_accounts()

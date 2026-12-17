@@ -311,3 +311,95 @@ def test_unknown_account_type_is_other_not_cash(tmp_path: Path, caplog) -> None:
     connector.authenticate()
     assert connector.fetch_accounts()[0].account_type is AccountType.OTHER
     assert "NEWTYPE" in caplog.text
+
+
+# --------------------------------------------------------------------------- #
+# Edge cases: odd payloads and failed requests
+# --------------------------------------------------------------------------- #
+
+
+def _with(overrides: dict[str, httpx.Response]):
+    """The default handler, with some paths answered differently."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        for suffix, response in overrides.items():
+            if request.url.path.endswith(suffix):
+                return response
+        return _handler(request)
+
+    return handler
+
+
+def test_zero_high_and_yield_mean_not_reported(tmp_path: Path) -> None:
+    symbols = {"symbols": [{**_SYMBOLS["symbols"][0], "highPrice52": 0, "yield": 0}]}
+    connector = _connector(tmp_path, _with({"/v1/symbols": httpx.Response(200, json=symbols)}))
+    connector.authenticate()
+    aapl = next(h for h in connector.fetch_accounts()[0].holdings if h.symbol == "AAPL")
+    assert aapl.high_52w is None
+    assert aapl.dividend_yield is None
+    assert connector.institution.value == "questrade"
+
+
+def test_auth_response_without_tokens_is_rejected(tmp_path: Path) -> None:
+    bad = httpx.Response(200, json={"access_token": "only-this"})
+    connector = _connector(tmp_path, _with({"/oauth2/token": bad}))
+    with pytest.raises(AuthError, match="missing expected fields"):
+        connector.authenticate()
+
+
+def test_network_failure_during_auth_is_a_connector_error(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route", request=request)
+
+    with pytest.raises(ConnectorError, match="auth request failed"):
+        _connector(tmp_path, handler).authenticate()
+
+
+def test_position_without_symbol_info_is_an_error(tmp_path: Path) -> None:
+    connector = _connector(
+        tmp_path, _with({"/v1/symbols": httpx.Response(200, json={"symbols": []})})
+    )
+    connector.authenticate()
+    with pytest.raises(ConnectorError, match="Missing symbol info"):
+        connector.fetch_accounts()
+
+
+def test_cash_in_an_unsupported_currency_is_ignored(tmp_path: Path) -> None:
+    balances = {"perCurrencyBalances": [{"currency": "EUR", "cash": 10}, {"cash": 5}]}
+    empty = {"positions": []}
+    connector = _connector(
+        tmp_path,
+        _with(
+            {
+                "/balances": httpx.Response(200, json=balances),
+                "/positions": httpx.Response(200, json=empty),
+            }
+        ),
+    )
+    connector.authenticate()
+    account = connector.fetch_accounts()[0]
+    assert account.cash == Money.of("0", Currency.CAD)
+    assert account.holdings == ()
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(401, AuthError), (500, ConnectorError)],
+)
+def test_api_errors_map_to_connector_errors(tmp_path: Path, status: int, error: type) -> None:
+    connector = _connector(tmp_path, _with({"/v1/accounts": httpx.Response(status, json={})}))
+    connector.authenticate()
+    with pytest.raises(error):
+        connector.fetch_accounts()
+
+
+def test_network_failure_during_fetch_is_a_connector_error(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/accounts":
+            raise httpx.ReadTimeout("slow", request=request)
+        return _handler(request)
+
+    connector = _connector(tmp_path, handler)
+    connector.authenticate()
+    with pytest.raises(ConnectorError, match="request to v1/accounts failed"):
+        connector.fetch_accounts()
