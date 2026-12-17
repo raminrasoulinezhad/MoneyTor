@@ -53,6 +53,7 @@ class SettingsDialog(QDialog):
     themeToggleRequested = Signal()  # user asked to switch dark <-> light
     exportRequested = Signal()  # user asked to write a report
     launchAtLoginRequested = Signal(bool)  # user ticked/unticked start at login
+    passwordAtStartRequested = Signal(bool)  # user ticked/unticked the start-up password
     storageChooseRequested = Signal()  # user wants to pick a synced folder
     storageClearRequested = Signal()  # user wants data back on this computer
     # A person's income range changed: (person id, bracket key or None).
@@ -109,15 +110,28 @@ class SettingsDialog(QDialog):
         tax_people: Sequence[TaxPerson] = (),
         storage_label: str = "On this computer only",
         storage_can_clear: bool = False,
+        password_at_start: bool = True,
+        password_configured: bool = False,
     ) -> None:
         """Render the dialog from the window's current state.
 
         Signals are blocked throughout, so re-syncing after an action never
         loops back into the handler that triggered it.
         """
-        with QSignalBlocker(self.private_checkbox), QSignalBlocker(self.launch_checkbox):
+        with (
+            QSignalBlocker(self.private_checkbox),
+            QSignalBlocker(self.launch_checkbox),
+            QSignalBlocker(self.password_checkbox),
+        ):
             self.private_checkbox.setChecked(private)
             self.launch_checkbox.setChecked(launch_at_login)
+            self.password_checkbox.setChecked(password_configured and password_at_start)
+        self.password_checkbox.setEnabled(password_configured)
+        self._password_note.setText(
+            "Turning this off asks for your password once. Log out still locks the window."
+            if password_configured
+            else "Set MONEYTOR_APP_PASSWORD in your .env file to use a password."
+        )
         self.launch_checkbox.setEnabled(launch_supported)
         self._launch_note.setText(launch_note)
         self._theme_value.setText(theme_name)
@@ -181,6 +195,15 @@ class SettingsDialog(QDialog):
         self._launch_note.setObjectName("SettingsNote")
         self._launch_note.setWordWrap(True)
         layout.addWidget(self._launch_note)
+
+        self.password_checkbox = QCheckBox("Ask for my password when MoneyTor opens")
+        self.password_checkbox.toggled.connect(self.passwordAtStartRequested.emit)
+        layout.addWidget(self.password_checkbox)
+
+        self._password_note = QLabel("")
+        self._password_note.setObjectName("SettingsNote")
+        self._password_note.setWordWrap(True)
+        layout.addWidget(self._password_note)
         return section
 
     def _build_taxes(self) -> QWidget:

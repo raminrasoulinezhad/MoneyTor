@@ -64,18 +64,29 @@ def _donut_html(
     values: Sequence[Decimal],
     tokens: ThemeTokens,
     height: int = DEFAULT_CHART_HEIGHT,
+    details: Sequence[str] | None = None,
 ) -> str:
     """Render a donut chart from parallel label/value sequences as full HTML.
 
     Only positive slices are drawn: a pie cannot show a negative share, and a
     margin-debt cash line would otherwise distort every other slice.
+    ``details``, parallel to ``labels``, adds an extra hover line per slice.
     """
-    slices = [(label, value) for label, value in zip(labels, values, strict=True) if value > 0]
+    extra = details if details is not None else [""] * len(labels)
+    slices = [
+        (label, value, detail)
+        for label, value, detail in zip(labels, values, extra, strict=True)
+        if value > 0
+    ]
+    hover = "%{label}<br>%{percent}"
+    if details is not None:
+        hover += "<br>%{customdata}"
     figure = go.Figure(
         data=[
             go.Pie(
-                labels=[label for label, _ in slices],
-                values=[float(value) for _, value in slices],
+                labels=[label for label, _, _ in slices],
+                values=[float(value) for _, value, _ in slices],
+                customdata=[detail for _, _, detail in slices],
                 hole=0.5,
                 marker={"colors": _PALETTE, "line": {"color": tokens.surface, "width": 2}},
                 # Symbol-only labels drawn on the slices keep the pie large;
@@ -84,7 +95,7 @@ def _donut_html(
                 textposition="inside",
                 insidetextorientation="horizontal",
                 textfont={"color": "white", "size": 13},
-                hovertemplate="%{label}<br>%{percent}<extra></extra>",
+                hovertemplate=hover + "<extra></extra>",
                 sort=False,
             )
         ]
@@ -148,9 +159,24 @@ def holdings_pie_html(
 def sector_pie_html(
     rows: Sequence[HoldingRow], tokens: ThemeTokens, height: int = DEFAULT_CHART_HEIGHT
 ) -> str:
-    """Donut by GICS sector ('Unknown' when missing), sectors under 2% as 'Other'."""
+    """Donut by GICS sector ('Unknown' when missing), sectors under 2% as 'Other'.
+
+    Hovering a slice shows how many holdings it contains.
+    """
     labels, values = _grouped(_sector_totals(rows), _SECTOR_THRESHOLD, "Other")
-    return _donut_html(labels, values, tokens, height)
+    kept = set(labels)
+    counts: dict[str, int] = {}
+    for row in rows:
+        if row.value.amount > 0:
+            sector = row.sector or _UNKNOWN_SECTOR
+            key = sector if sector in kept else "Other"
+            counts[key] = counts.get(key, 0) + 1
+    details = [_holdings_count(counts.get(label, 0)) for label in labels]
+    return _donut_html(labels, values, tokens, height, details)
+
+
+def _holdings_count(count: int) -> str:
+    return f"{count} holding" if count == 1 else f"{count} holdings"
 
 
 # A move smaller than this versus cost is "about flat" (cash, and rounding).

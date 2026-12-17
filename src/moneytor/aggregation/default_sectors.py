@@ -9,7 +9,7 @@
 Wealthsimple returns no sector at all and Questrade leaves some securities
 unclassified, so without this table most holdings would show "Unknown" and the
 sector donut would be meaningless. Entries are a fallback only: a sector the
-broker reports wins, and the user's own ``.cache/sectors.json`` overrides both.
+broker reports wins, and the user's own ``sectors.json`` overrides this table.
 
 Tickers are listed without an exchange suffix — ``SectorMap`` strips ``.TO``,
 ``.V`` and friends before looking one up, so ``"CVE"`` covers ``CVE.TO`` too.

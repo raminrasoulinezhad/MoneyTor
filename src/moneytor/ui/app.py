@@ -370,11 +370,14 @@ def build_window() -> MainWindow:  # pylint: disable=too-many-statements
 
     # Gate the cockpit behind the configured password (MONEYTOR_APP_PASSWORD) as a
     # full-window lock overlay; data loads only once unlocked. Unset = no gate.
-    if settings.app_password is not None:
+    # The user may switch the start-up gate off in Settings; Log out still locks.
+    if settings.app_password is not None and window.password_at_start:
         overlay = window.lock(settings.app_password.reveal())
         overlay.unlocked.connect(load_data)
         overlay.cancelled.connect(window.close)
     else:
+        if settings.app_password is not None:
+            window.remember_password(settings.app_password.reveal())
         load_data()
 
     return window

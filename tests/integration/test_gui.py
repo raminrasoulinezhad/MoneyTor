@@ -549,6 +549,41 @@ def test_exit_private_mode_requires_password(qtbot, monkeypatch) -> None:
     assert window.kpi_panel.kpi_cards[0].value_text != _MASK
 
 
+def test_turning_off_the_start_up_password_requires_it(qtbot, monkeypatch, tmp_path) -> None:
+    from moneytor.persistence.preferences import PreferencesStore
+    from moneytor.ui import main_window as mw
+
+    store = PreferencesStore(tmp_path / "p.json")
+    window = MainWindow(
+        people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
+    )
+    qtbot.addWidget(window)
+    window.remember_password("hunter2")
+    dialog = window.open_settings()
+    assert dialog.password_checkbox.isEnabled() and dialog.password_checkbox.isChecked()
+    monkeypatch.setattr(mw.QMessageBox, "warning", lambda *a, **k: None)
+
+    # Wrong password: stays on, checkbox snaps back.
+    monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: ("nope", True))
+    dialog.password_checkbox.setChecked(False)
+    assert window.password_at_start and dialog.password_checkbox.isChecked()
+
+    # Correct password: off, and saved.
+    monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: ("hunter2", True))
+    dialog.password_checkbox.setChecked(False)
+    assert not window.password_at_start and not store.load().require_password
+
+    # Turning it back on needs no password.
+    monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: pytest.fail("asked"))
+    dialog.password_checkbox.setChecked(True)
+    assert store.load().require_password
+
+
+def test_start_up_password_setting_is_off_without_a_password(qtbot) -> None:
+    window = _window(qtbot)
+    assert not window.open_settings().password_checkbox.isEnabled()
+
+
 def test_enter_private_mode_needs_no_password(qtbot) -> None:
     # Turning private mode ON is always free, even with a gate configured.
     window = _window(qtbot)

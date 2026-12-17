@@ -119,6 +119,17 @@ def test_sector_pie_groups_small_sectors_into_other() -> None:
     assert "Energy" not in html and "Utilities" not in html
 
 
+def test_sector_pie_hover_counts_holdings() -> None:
+    rows = (
+        _row("SMALL", "100", "0.0", sector="Energy"),
+        _row("BIG", "500", "0.0", sector="Energy"),
+        _row("TINY", "10", "0.0", sector="Utilities"),  # < 2% -> Other
+    )
+    html = sector_pie_html(rows, DARK)
+    assert '"customdata":["2 holdings","1 holding"]' in html
+    assert "SMALL" not in html  # names are not listed
+
+
 # --------------------------------------------------------------------------- #
 # Figure height and privacy
 # --------------------------------------------------------------------------- #

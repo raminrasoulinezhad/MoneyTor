@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
 
 from moneytor.domain import Currency, Money
 from moneytor.formatting import PRIVATE_MASK, format_asset_class, format_quantity, format_sector
-from moneytor.ui import tax_view
+from moneytor.ui import search, tax_view
 from moneytor.ui.theme.tokens import DARK, ThemeTokens
 from moneytor.ui.viewmodels import AccountBucket, HoldingRow
 from moneytor.ui.widgets.account_pie import (
@@ -236,8 +236,8 @@ class HoldingsTable(QTableWidget):
         self._render()
 
     def set_filter(self, query: str) -> None:
-        """Show only rows matching ``query`` (by symbol or name); ranks unchanged."""
-        self._query = query.strip().lower()
+        """Show only rows matching ``query`` (see :mod:`moneytor.ui.search`); ranks unchanged."""
+        self._query = query
         self._render()
 
     def set_theme_tokens(self, tokens: ThemeTokens) -> None:
@@ -279,11 +279,7 @@ class HoldingsTable(QTableWidget):
         return sorted(self._rows, key=_SORT_KEYS[self._sort_col], reverse=reverse)
 
     def _matches(self, row: HoldingRow) -> bool:
-        if not self._query:
-            return True
-        # Every merged ticker counts, so searching "CCJ" finds Cameco's CCO row.
-        tickers = row.listings or (row.symbol,)
-        return any(self._query in t.lower() for t in tickers) or self._query in row.name.lower()
+        return search.matches(row, self._query)
 
     def _render(self) -> None:
         # Rank over the full sorted set, then keep only matching rows — so a

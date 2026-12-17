@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 
@@ -32,6 +32,8 @@ class Preferences:
     # Person id -> chosen tax-bracket key (see moneytor.tax.rates). Tax is
     # personal, so each person picks their own; absent means not chosen yet.
     tax_brackets: Mapping[str, str] = field(default_factory=dict)
+    # Ask for the app password at start-up. Only an explicit False turns it off.
+    require_password: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tax_brackets", MappingProxyType(dict(self.tax_brackets)))
@@ -43,7 +45,7 @@ class Preferences:
             brackets.pop(person_id, None)
         else:
             brackets[person_id] = bracket_key
-        return Preferences(tax_brackets=brackets)
+        return replace(self, tax_brackets=brackets)
 
 
 class PreferencesStore:
@@ -62,18 +64,26 @@ class PreferencesStore:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return Preferences()
-        brackets = data.get("tax_brackets") if isinstance(data, dict) else None
-        if not isinstance(brackets, dict):
+        if not isinstance(data, dict):
             return Preferences()
+        brackets = data.get("tax_brackets")
+        if not isinstance(brackets, dict):
+            brackets = {}
         return Preferences(
             tax_brackets={
                 str(person): str(key)
                 for person, key in brackets.items()
                 if isinstance(person, str) and isinstance(key, str)
-            }
+            },
+            # Fail closed: anything but an explicit false keeps the password gate.
+            require_password=data.get("require_password") is not False,
         )
 
     def save(self, preferences: Preferences) -> None:
         """Persist ``preferences``, atomically and owner-only."""
-        data = {"version": _VERSION, "tax_brackets": dict(preferences.tax_brackets)}
+        data = {
+            "version": _VERSION,
+            "tax_brackets": dict(preferences.tax_brackets),
+            "require_password": preferences.require_password,
+        }
         write_private(self._path, json.dumps(data, indent=2))

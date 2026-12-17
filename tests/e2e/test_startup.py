@@ -267,3 +267,33 @@ def test_income_range_is_kept_across_restarts(home: Path, qtbot) -> None:
 
     second = _start(qtbot)  # a fresh launch reads it back
     assert second.open_settings().tax_pickers["person1"].currentData() == "on2026-117045"
+
+
+# --------------------------------------------------------------------------- #
+# Start-up password switched off in Settings
+# --------------------------------------------------------------------------- #
+
+
+def _save_require_password(required: bool) -> None:
+    from moneytor.persistence.preferences import Preferences, PreferencesStore
+    from moneytor.persistence.storage import AppStorage
+
+    PreferencesStore(AppStorage().preferences_path).save(Preferences(require_password=required))
+
+
+def test_start_up_password_can_be_switched_off(home: Path, qtbot) -> None:
+    SnapshotCache().save(_real_people(), CAD)
+    _save_require_password(False)
+    _write_env(home, "MONEYTOR_APP_PASSWORD=s3cret")
+    window = _start(qtbot)
+    assert not window.is_locked
+    assert _symbols(window) == ["REAL", "CASH:CAD"]
+    # The password is still known, so Log out locks the window.
+    window.log_out()
+    assert window.is_locked
+
+
+def test_start_up_password_is_asked_by_default(home: Path, qtbot) -> None:
+    _write_env(home, "MONEYTOR_APP_PASSWORD=s3cret")
+    window = _start(qtbot)
+    assert window.is_locked

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -217,8 +218,7 @@ class MainWindow(QMainWindow):
         ``cancelled`` signals (e.g. to defer loading data until after unlock).
         Remembers the password so the user can re-lock later via Log out.
         """
-        self._expected_password = expected_password
-        self._logout_button.setVisible(True)
+        self.remember_password(expected_password)
         # The settings dialog is application-modal and would stay usable on top
         # of the overlay, so locking must dismiss it.
         if self._settings_dialog is not None:
@@ -230,6 +230,17 @@ class MainWindow(QMainWindow):
         overlay.raise_()
         self._lock_overlay = overlay
         return overlay
+
+    def remember_password(self, expected_password: str) -> None:
+        """Know the password without locking: enables Log out and the reveal check."""
+        self._expected_password = expected_password
+        self._logout_button.setVisible(True)
+        self._sync_settings()
+
+    @property
+    def password_at_start(self) -> bool:
+        """Whether the saved preference asks for the password at start-up."""
+        return self._preferences.require_password
 
     @property
     def is_locked(self) -> bool:
@@ -451,6 +462,7 @@ class MainWindow(QMainWindow):
         dialog.themeToggleRequested.connect(self.toggle_theme)
         dialog.exportRequested.connect(self._on_export)
         dialog.launchAtLoginRequested.connect(self._on_launch_at_login_requested)
+        dialog.passwordAtStartRequested.connect(self._on_password_at_start_requested)
         dialog.storageChooseRequested.connect(self._on_storage_choose)
         dialog.storageClearRequested.connect(self._on_storage_clear)
         dialog.taxBracketRequested.connect(self.set_tax_bracket)
@@ -513,7 +525,28 @@ class MainWindow(QMainWindow):
             ),
             storage_label=_storage_label(self._storage),
             storage_can_clear=self._storage is not None and self._storage.external is not None,
+            password_at_start=self._preferences.require_password,
+            password_configured=self._expected_password is not None,
         )
+
+    def _on_password_at_start_requested(self, required: bool) -> None:
+        """Save the start-up password choice. Turning it off needs the password."""
+        assert self._settings_dialog is not None  # only the dialog emits this
+        self._settings_dialog.clear_error()
+        if required or self._verify_password(
+            "Start-up password", "Enter your password to stop asking for it at start-up:"
+        ):
+            self._preferences = replace(self._preferences, require_password=required)
+            if self._preferences_store is not None:
+                try:
+                    self._preferences_store.save(self._preferences)
+                except OSError as exc:
+                    _LOG.warning("Could not save preferences: %s", exc)
+                    self._settings_dialog.show_error(
+                        "Couldn't save this choice; it applies until you close MoneyTor."
+                    )
+        # Re-render either way, so a refused change snaps the checkbox back.
+        self._sync_settings()
 
     def _on_launch_at_login_requested(self, enabled: bool) -> None:
         assert self._settings_dialog is not None  # only the dialog emits this
@@ -628,27 +661,24 @@ class MainWindow(QMainWindow):
         if private:
             self.set_private(True)
             return
-        if self._verify_reveal_password():
+        if self._verify_password("Exit private mode", "Enter your password to reveal values:"):
             self.set_private(False)
         else:
             # Refused: re-render the dialog so its checkbox snaps back to ticked.
             self._sync_settings()
 
-    def _verify_reveal_password(self) -> bool:
+    def _verify_password(self, title: str, prompt: str) -> bool:
         """Prompt for the password; True if it matches (or none is configured)."""
         if self._expected_password is None:
             return True
         entered, accepted = QInputDialog.getText(
-            self._modal_parent(),
-            "Exit private mode",
-            "Enter your password to reveal values:",
-            QLineEdit.EchoMode.Password,
+            self._modal_parent(), title, prompt, QLineEdit.EchoMode.Password
         )
         if not accepted:
             return False
         if entered == self._expected_password:
             return True
-        QMessageBox.warning(self._modal_parent(), "Private mode", "Incorrect password.")
+        QMessageBox.warning(self._modal_parent(), title, "Incorrect password.")
         return False
 
     def _on_progress(self, done: int, total: int, label: str) -> None:

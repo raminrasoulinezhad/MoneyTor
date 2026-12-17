@@ -29,10 +29,11 @@ dashboard with charts and exportable reports.
 | Area | What it shows |
 | --- | --- |
 | **KPI cards** (left) | Total value, annual dividends, GIC interest, income, holdings count, top position |
-| **Charts** (center) | Two panels. Each one switches on its own among holdings, sectors, asset class, account type, listing market, gain or loss, distance from the 52-week high, income type, and concentration |
+| **Charts** (center) | Two panels. Each one switches on its own among holdings, sectors, asset class, account type, listing market, gain or loss, distance from the 52-week high, income type, and concentration. Hover a sector slice to see how many holdings are in it |
 | **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, a pie of which account types hold it, its tax fit, and a chart icon that opens the price chart in a second tab when stockanalysis.com has one. Columns fit the window. Long sector names are shortened (hover for the full name) |
 | **Sidebar** (left) | Toggle people and accounts on and off |
-| **⚙ Settings** (top right) | Theme, private mode, start at login, income range for taxes, backup folder, export |
+| **Search** (above the table, Ctrl+F) | Type to find holdings by symbol or name. To search one column, type `column: value`, e.g. `sector: health`. Combine filters: `sector: energy class: etf`. Columns: symbol, name, sector, class, accounts, tax fit |
+| **⚙ Settings** (top right) | Theme, private mode, start at login, password on launch, income range for taxes, backup folder, export |
 
 ### Reading the numbers
 
@@ -143,7 +144,7 @@ Open `.env` and fill it in.
 | --- | --- |
 | `MONEYTOR_DISPLAY_CURRENCY` | Currency everything is shown in — `CAD` or `USD` |
 | `MONEYTOR_LOG_LEVEL` | How chatty the logs are — `INFO` is fine |
-| `MONEYTOR_APP_PASSWORD` | Password asked on launch. Leave blank for no lock |
+| `MONEYTOR_APP_PASSWORD` | Password asked on launch. Leave blank for no lock. To skip it on launch but keep **Log out**, untick *Ask for my password when MoneyTor opens* in ⚙ Settings → Startup (that needs the password once) |
 
 **Accounts** — one block per person. Replace `PERSON1` with a short name like
 `ALEX`. Add as many people as you like.
@@ -222,9 +223,10 @@ ships a built-in ticker → sector table to fill the gaps. The order is:
 
 1. What your broker says
 2. What the other broker says, if you hold the same stock there
-3. MoneyTor's built-in table
+3. Your own `sectors.json`
+4. MoneyTor's built-in table
 
-To correct or add one, create `sectors.json` in the data folder — your entries beat all three. That folder is `.cache` until you set a backup folder in Settings:
+To fill a missing sector, create `sectors.json` in the data folder. That folder is `.cache` until you set a backup folder in Settings. Your entries beat MoneyTor's built-in table, but not a sector a broker already reports:
 
 ```json
 {
@@ -235,7 +237,7 @@ To correct or add one, create `sectors.json` in the data folder — your entries
 
 - Use the plain ticker — `CVE` also covers `CVE.TO`
 - Keep share-class and unit suffixes in full — `TECK.A`, `CAR.UN`
-- Stick to the 11 GICS sector names, or `Bullion`, `Crypto`, `Commodities`
+- Stick to the 11 GICS sector names, or `Bullion`, `Crypto`, `Commodities`. Any other name, such as `Index` for broad-market ETFs, shows up as its own sector
 - Changes apply on the next launch; no need to refetch
 
 Cash, GICs, bullion, and crypto are bucketed automatically and ignore this file.

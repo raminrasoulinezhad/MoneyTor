@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from moneytor.ui.search import COLUMN_NAMES
 from moneytor.ui.theme.tokens import DARK, ThemeTokens
 from moneytor.ui.viewmodels import DashboardViewModel, HoldingRow
 from moneytor.ui.widgets.chart_panel import ChartPanel
@@ -61,8 +62,11 @@ class DashboardView(QWidget):
 
         self.search = QLineEdit()
         self.search.setObjectName("SearchBox")
-        self.search.setPlaceholderText("Search holdings by symbol or name (Ctrl+F)…")
+        self.search.setPlaceholderText(
+            "Search by symbol or name, or filter a column, e.g. sector: energy (Ctrl+F)…"
+        )
         self.search.setClearButtonEnabled(True)
+        self.search.setToolTip("Filter columns: " + ", ".join(COLUMN_NAMES))
         self.search.textChanged.connect(self._apply_filter)
         table_column.addWidget(self.search)
 

@@ -54,3 +54,16 @@ def test_file_is_owner_only(tmp_path: Path) -> None:
     path = tmp_path / "prefs.json"
     PreferencesStore(path).save(Preferences())
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_require_password_round_trips_and_fails_closed(tmp_path) -> None:
+    path = tmp_path / "p.json"
+    store = PreferencesStore(path)
+    store.save(Preferences(require_password=False))
+    assert store.load().require_password is False
+    # Keeps the choice when a bracket is set later.
+    assert store.load().with_tax_bracket("p1", "k").require_password is False
+    # Anything but an explicit false keeps the gate on.
+    for raw in ('{"require_password": "no"}', '{"require_password": 0}', "{}", "not json"):
+        path.write_text(raw, encoding="utf-8")
+        assert store.load().require_password is True
