@@ -67,3 +67,11 @@ def test_require_password_round_trips_and_fails_closed(tmp_path) -> None:
     for raw in ('{"require_password": "no"}', '{"require_password": 0}', "{}", "not json"):
         path.write_text(raw, encoding="utf-8")
         assert store.load().require_password is True
+
+
+def test_repoint_saves_to_the_new_file(tmp_path: Path) -> None:
+    store = PreferencesStore(tmp_path / "a.json")
+    store.repoint(tmp_path / "b.json")
+    store.save(Preferences(require_password=False))
+    assert not (tmp_path / "a.json").exists()
+    assert PreferencesStore(tmp_path / "b.json").load().require_password is False

@@ -52,3 +52,12 @@ def test_saved_token_file_is_owner_only(tmp_path: Path) -> None:
     store.save("questrade", "casey", "secret-refresh-token")
     # Refresh tokens grant full account access -> must not be group/world readable.
     assert (path.stat().st_mode & 0o777) == 0o600
+
+
+def test_repoint_reads_the_new_file_and_ignores_a_non_object(tmp_path: Path) -> None:
+    store = TokenStore(tmp_path / "a.json")
+    store.save("questrade", "casey", "tok")
+    other = tmp_path / "b.json"
+    other.write_text("[1, 2]", encoding="utf-8")
+    store.repoint(other)
+    assert store.get("questrade", "casey") is None

@@ -164,3 +164,18 @@ def test_auth_failure_raises_auth_error() -> None:
     connector = MockConnector(institution=Institution.WEALTHSIMPLE, fail_auth=True)
     with pytest.raises(AuthError):
         connector.authenticate()
+
+
+def test_malformed_holding_raises_fetch_error() -> None:
+    payload = [
+        {
+            "id": "a",
+            "person_id": "p",
+            "institution": "questrade",
+            "account_type": "tfsa",
+            "cash": {"amount": "0", "currency": "CAD"},
+            "holdings": [{"symbol": "ZZZ", "quantity": "1"}],  # no prices
+        }
+    ]
+    with pytest.raises(FetchError, match="Malformed holding"):
+        accounts_from_payload(payload)

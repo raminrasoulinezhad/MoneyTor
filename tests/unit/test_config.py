@@ -198,3 +198,14 @@ def test_name_is_not_treated_as_a_secret() -> None:
     )
     # Redacting a plain name would blank it out of every log line it appears in.
     assert "Alex" not in settings.secret_values()
+
+
+def test_secret_values_with_only_a_wealthsimple_password() -> None:
+    settings = load_settings(
+        env_file=None,
+        environ={
+            "MONEYTOR__casey__WEALTHSIMPLE_EMAIL": "c@example.com",
+            "MONEYTOR__casey__WEALTHSIMPLE_PASSWORD": "ws-only",
+        },
+    )
+    assert settings.secret_values() == ["ws-only"]
