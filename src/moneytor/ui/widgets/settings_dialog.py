@@ -29,7 +29,9 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
+    QListWidget,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -66,27 +68,43 @@ class SettingsDialog(QDialog):
         self.setObjectName("SettingsDialog")
         self.setWindowTitle("MoneyTor settings")
         self.setModal(True)
-        self.setMinimumWidth(520)
+        # Sized for the tallest page (Backup), so no page opens squeezed.
+        self.setMinimumSize(720, 460)
+        self.resize(760, 500)
         self.tax_pickers: dict[str, QComboBox] = {}
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(20, 20, 20, 20)
         outer.setSpacing(16)
 
-        outer.addWidget(self._build_appearance())
-        outer.addWidget(self._build_privacy())
-        outer.addWidget(self._build_startup())
-        outer.addWidget(self._build_taxes())
-        outer.addWidget(self._build_backup())
-        outer.addWidget(self._build_data())
+        # One page per group, picked from the list on the left.
+        self.nav = QListWidget()
+        self.nav.setObjectName("SettingsNav")
+        self.nav.setFixedWidth(150)
+        self.pages = QStackedWidget()
+        for title, page in (
+            ("Appearance", self._build_appearance()),
+            ("Privacy", self._build_privacy()),
+            ("Startup", self._build_startup()),
+            ("Taxes", self._build_taxes()),
+            ("Backup", self._build_backup()),
+            ("Data", self._build_data()),
+        ):
+            self.nav.addItem(title)
+            self.pages.addWidget(_page(page))
+        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.nav.setCurrentRow(0)
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        body.addWidget(self.nav)
+        body.addWidget(self.pages, stretch=1)
+        outer.addLayout(body, stretch=1)
 
         self._error = QLabel("")
         self._error.setObjectName("SettingsError")
         self._error.setWordWrap(True)
         self._error.setVisible(False)
         outer.addWidget(self._error)
-
-        outer.addStretch(1)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -321,6 +339,16 @@ class SettingsDialog(QDialog):
             self.accept()
             return
         super().keyPressEvent(event)
+
+
+def _page(section: QWidget) -> QWidget:
+    """A page holding one section at its natural height, top-aligned."""
+    page = QWidget()
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.addWidget(section)
+    layout.addStretch(1)
+    return page
 
 
 def _section(title: str) -> tuple[QWidget, QVBoxLayout]:

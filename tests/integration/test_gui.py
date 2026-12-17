@@ -2057,3 +2057,12 @@ def test_a_gic_in_an_account_of_unknown_type_says_why_there_is_no_comparison(qtb
     row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == "GIC-OAKEN-2027")
     assert table.item(row, 11).text() == "GIC"
     assert "account type is unknown" in table.item(row, 11).toolTip()
+
+
+def test_settings_groups_are_tabs_on_the_left(qtbot) -> None:
+    window = _window(qtbot)  # held, or the dialog's parent is collected
+    dialog = window.open_settings()
+    titles = [dialog.nav.item(i).text() for i in range(dialog.nav.count())]
+    assert titles == ["Appearance", "Privacy", "Startup", "Taxes", "Backup", "Data"]
+    dialog.nav.setCurrentRow(titles.index("Backup"))
+    assert dialog.pages.currentWidget().isAncestorOf(dialog.storage_choose)

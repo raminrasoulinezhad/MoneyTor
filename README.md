@@ -33,7 +33,7 @@ dashboard with charts and exportable reports.
 | **Holdings table** (bottom) | Every position merged across accounts, with allocation %, 52-week high distance, price, average price paid, a pie of which account types hold it, its tax fit, and a chart icon that opens the price chart in a second tab when stockanalysis.com has one. Columns fit the window. Long sector names are shortened (hover for the full name) |
 | **Sidebar** (left) | Toggle people and accounts on and off |
 | **Search** (above the table, Ctrl+F) | Type to find holdings by symbol or name. To search one column, type `column: value`, e.g. `sector: health`. Combine filters: `sector: energy class: etf`. Columns: symbol, name, sector, class, accounts, tax fit |
-| **⚙ Settings** (top right) | Theme, private mode, start at login, password on launch, income range for taxes, backup folder, export |
+| **⚙ Settings** (top right) | Grouped in tabs down the left: theme, private mode, start at login, password on launch, income range for taxes, backup folder, export |
 
 ### Reading the numbers
 

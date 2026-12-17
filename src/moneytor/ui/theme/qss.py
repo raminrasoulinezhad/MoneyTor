@@ -79,6 +79,13 @@ def build_qss(t: ThemeTokens) -> str:
     /* An explicit box: the default indicator is near-invisible on the dark
        surface, and these two checkboxes are the whole point of the panel. */
     #SettingsDialog QCheckBox {{ spacing: 10px; font-weight: 600; }}
+    #SettingsNav {{
+        background: {t.surface}; border: 1px solid {t.border};
+        border-radius: {t.radius}px; padding: 6px; outline: none;
+    }}
+    #SettingsNav::item {{ padding: 8px 10px; border-radius: {t.radius_sm}px; color: {t.text}; }}
+    #SettingsNav::item:hover {{ background: {t.surface_alt}; }}
+    #SettingsNav::item:selected {{ background: {t.accent}; color: white; font-weight: 600; }}
     #SettingsDialog QCheckBox::indicator {{
         width: 18px;
         height: 18px;
