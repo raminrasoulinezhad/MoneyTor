@@ -36,7 +36,10 @@ The UI should read as a modern SaaS dashboard.
 **Layout**
 - Left sidebar: family checklist + account tree
 - Main area: KPI cards on top, charts in the middle, holdings table below
-- 16–24px padding between elements; 8–12px corner radius
+- Dense dashboard: 6–12px between elements and inside cards, so the KPIs,
+  both charts, and the top table rows fit on one screen
+- Roomier dialogs and overlays: 16–24px padding
+- 8–12px corner radius (`radius_sm`, `radius` in `tokens.py`)
 - Clean sans-serif, with clear weight hierarchy between metrics and labels
 
 **Polish**
