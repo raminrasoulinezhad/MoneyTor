@@ -19,7 +19,7 @@ Source: https://open.er-api.com (free, keyless, updated daily).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 
 import httpx
@@ -35,8 +35,6 @@ _ONE = Decimal(1)
 # USD/CAD has stayed within roughly 0.95-1.62 for fifty years; this is wide
 # enough never to reject a real rate and narrow enough to catch a broken one.
 _PLAUSIBLE_USD_CAD = (Decimal("0.8"), Decimal("2.0"))
-
-RateTable = Mapping[tuple[Currency, Currency], Decimal]
 
 
 def fetch_usd_cad(client: httpx.Client | None = None) -> Decimal:

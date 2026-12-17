@@ -133,7 +133,6 @@ CASH_SECTOR = "Cash"
 CASH_EQUIVALENT_SECTOR = "Cash-Equivalent"  # GICs and other near-cash paper
 BULLION_SECTOR = "Bullion"
 CRYPTO_SECTOR = "Crypto"
-COMMODITY_SECTOR = "Commodities"  # broad commodity funds, assigned by ticker
 
 # Tickers that represent physical gold/bullion rather than a GICS-classified
 # security. Add new bullion symbols here. Compared case-insensitively.

@@ -57,7 +57,6 @@ class ThemeTokens:
 
     # Layout
     spacing: int = 10
-    spacing_lg: int = 14
     radius: int = 12
     radius_sm: int = 8
 
