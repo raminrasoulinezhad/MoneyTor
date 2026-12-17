@@ -297,3 +297,56 @@ def test_start_up_password_is_asked_by_default(home: Path, qtbot) -> None:
     _write_env(home, "MONEYTOR_APP_PASSWORD=s3cret")
     window = _start(qtbot)
     assert window.is_locked
+
+
+# --------------------------------------------------------------------------- #
+# First launch with credentials, an unfinished move, and the demo loader
+# --------------------------------------------------------------------------- #
+
+
+def test_first_launch_with_credentials_fetches_and_caches(
+    home: Path, qtbot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # live_people is replaced, so no request ever leaves the machine.
+    monkeypatch.setattr(app_module, "live_people", lambda *_a, **_k: _real_people())
+    _write_env(home, "MONEYTOR__PERSON1__QUESTRADE_REFRESH_TOKEN=x")
+    window = _start(qtbot)
+    qtbot.waitUntil(lambda: _symbols(window) == ["REAL", "CASH:CAD"], timeout=5000)
+    cached = SnapshotCache().load()
+    assert cached is not None
+    assert [a.id for p in cached.people for a in p.accounts] == ["REAL-1"]
+
+
+def test_an_unfinished_move_is_reported_on_launch(home: Path, qtbot) -> None:
+    (home / ".cache").mkdir()
+    (home / ".cache" / "storage-move.json").write_text("not json", encoding="utf-8")
+    window = _start(qtbot)
+    assert "unfinished move" in window.banner.message
+
+
+def test_the_demo_loader_works_without_a_progress_reporter(home: Path, qtbot) -> None:
+    window = _start(qtbot)
+    assert window._loader is not None
+    people = window._loader()
+    assert people and all(person.accounts for person in people)
+
+
+def test_run_app_builds_the_window_and_runs_the_loop(
+    home: Path, qtbot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[object] = []
+
+    class _App:
+        """Replaces the module's QApplication name only, never Qt's own class."""
+
+        @staticmethod
+        def instance() -> _App:
+            return _App()
+
+        def exec(self) -> int:
+            return 0
+
+    monkeypatch.setattr(app_module, "QApplication", _App)
+    monkeypatch.setattr(app_module, "build_window", lambda: built.append("window"))
+    assert app_module.run_app([]) == 0
+    assert built == ["window"]
