@@ -42,7 +42,7 @@ PROVIDER = StaticFxProvider(rates={(USD, CAD): Decimal("1.35"), (CAD, USD): Deci
 
 
 def _people() -> tuple[Person, ...]:
-    return (Person(id="ramin", name="Ramin", accounts=load_accounts(FIXTURE)),)
+    return (Person(id="casey", name="Casey", accounts=load_accounts(FIXTURE)),)
 
 
 class _FakeAutostart:
@@ -150,7 +150,7 @@ def test_sidebar_filter_updates_table(qtbot) -> None:
     window = _window(qtbot)
     assert window.dashboard.table.rowCount() == 6
     # Simulate selecting only the TFSA account.
-    window._on_selection_changed(frozenset({"qt-tfsa-ramin"}))
+    window._on_selection_changed(frozenset({"qt-tfsa-casey"}))
     assert window.dashboard.table.rowCount() == 3  # SHOP + VFV + the TFSA's cash
 
 
@@ -860,7 +860,7 @@ def test_live_people_reports_progress_per_source(monkeypatch) -> None:
     settings = Settings(
         people=(
             PersonCredentials(
-                person_id="ramin", wealthsimple_email="r@x.io", wealthsimple_password=Secret("pw")
+                person_id="casey", wealthsimple_email="r@x.io", wealthsimple_password=Secret("pw")
             ),
             PersonCredentials(person_id="alex", questrade_refresh_token=Secret("tok")),
         )
@@ -868,7 +868,7 @@ def test_live_people_reports_progress_per_source(monkeypatch) -> None:
 
     def fake_connectors_for(creds, token_store, otp_provider=None):
         institution = (
-            Institution.WEALTHSIMPLE if creds.person_id == "ramin" else Institution.QUESTRADE
+            Institution.WEALTHSIMPLE if creds.person_id == "casey" else Institution.QUESTRADE
         )
         return [_FakeConnector(institution, _accounts_of(creds.person_id))]
 
@@ -879,9 +879,9 @@ def test_live_people_reports_progress_per_source(monkeypatch) -> None:
         settings, TokenStore(), report=lambda d, t, label: updates.append((d, t, label))
     )
 
-    assert {p.id for p in people} == {"ramin", "alex"}
+    assert {p.id for p in people} == {"casey", "alex"}
     # One report before each of the two sources, plus a final completion report.
-    assert updates[0] == (0, 2, "Fetching Ramin — Wealthsimple")
+    assert updates[0] == (0, 2, "Fetching Casey — Wealthsimple")
     assert updates[1] == (1, 2, "Fetching Alex — Questrade")
     assert updates[-1] == (2, 2, "Finalizing")
 
@@ -920,7 +920,7 @@ def test_reload_drives_progress_bar(qtbot) -> None:
     extra = Person(id="alex", name="Alex", accounts=load_accounts(FIXTURE))
 
     def loader(report) -> tuple[Person, ...]:
-        report(0, 2, "Fetching Ramin — Wealthsimple")
+        report(0, 2, "Fetching Casey — Wealthsimple")
         report(1, 2, "Fetching Alex — Questrade")
         return (*_people(), extra)
 
@@ -985,13 +985,13 @@ def test_gui_otp_provider_includes_account_in_prompt(qtbot, monkeypatch) -> None
 
     monkeypatch.setattr(otp_module, "prompt_otp", fake_prompt)
     provider = otp_module.GuiOtpProvider()
-    labelled = provider.for_account("ramin", "you@example.com")
+    labelled = provider.for_account("casey", "you@example.com")
 
     worker = FetchWorker(task=labelled)
     with qtbot.waitSignal(worker.succeeded, timeout=2000) as blocker:
         worker.start()
     assert blocker.args == ["111222"]
-    assert captured["account"] == "ramin (you@example.com)"
+    assert captured["account"] == "casey (you@example.com)"
     worker.wait()
 
 
@@ -1813,7 +1813,7 @@ def test_unticking_in_the_sidebar_filters_the_whole_window(qtbot) -> None:
     tfsa = next(
         person.child(i)
         for i in range(person.childCount())
-        if person.child(i).data(0, Qt.ItemDataRole.UserRole) == "qt-tfsa-ramin"
+        if person.child(i).data(0, Qt.ItemDataRole.UserRole) == "qt-tfsa-casey"
     )
     for i in range(person.childCount()):
         child = person.child(i)
@@ -1923,7 +1923,7 @@ def _margin_gic_window(qtbot, **kwargs) -> MainWindow:
 
     (person,) = _people()
     accounts = tuple(
-        dc_replace(a, account_type=AccountType.MARGIN) if a.id == "qt-gic-ramin" else a
+        dc_replace(a, account_type=AccountType.MARGIN) if a.id == "qt-gic-casey" else a
         for a in person.accounts
     )
     window = MainWindow(
@@ -1947,7 +1947,7 @@ def test_tax_fit_column_without_a_bracket_shows_kinds_only(qtbot) -> None:
 
 def test_choosing_an_income_range_fills_in_priorities(qtbot) -> None:
     window = _margin_gic_window(qtbot)
-    window.set_tax_bracket("ramin", "on2026-258482")
+    window.set_tax_bracket("casey", "on2026-258482")
     table = window.dashboard.table
     texts = {table.item(r, 0).text(): table.item(r, 11).text() for r in range(table.rowCount())}
     assert texts["GIC-OAKEN-2027"].startswith("GIC · Cdn div > ")
@@ -1956,15 +1956,15 @@ def test_choosing_an_income_range_fills_in_priorities(qtbot) -> None:
 
 def test_clearing_the_income_range_removes_priorities(qtbot) -> None:
     window = _window(qtbot)
-    window.set_tax_bracket("ramin", "on2026-258482")
-    window.set_tax_bracket("ramin", None)
+    window.set_tax_bracket("casey", "on2026-258482")
+    window.set_tax_bracket("casey", None)
     table = window.dashboard.table
     assert all("High" not in table.item(r, 11).text() for r in range(table.rowCount()))
 
 
 def test_tax_fit_tooltip_hides_dollars_in_private_mode(qtbot) -> None:
     window = _margin_gic_window(qtbot)
-    window.set_tax_bracket("ramin", "on2026-117045")
+    window.set_tax_bracket("casey", "on2026-117045")
     table = window.dashboard.table
     row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == "GIC-OAKEN-2027")
     assert "≈ $" in table.item(row, 11).toolTip()
@@ -1975,7 +1975,7 @@ def test_tax_fit_tooltip_hides_dollars_in_private_mode(qtbot) -> None:
 
 def test_tax_fit_sorts_most_worth_sheltering_first(qtbot) -> None:
     window = _window(qtbot)
-    window.set_tax_bracket("ramin", "on2026-258482")
+    window.set_tax_bracket("casey", "on2026-258482")
     table = window.dashboard.table
     table.horizontalHeader().sectionClicked.emit(11)
     first = table.item(0, 11).text()
@@ -1985,8 +1985,8 @@ def test_tax_fit_sorts_most_worth_sheltering_first(qtbot) -> None:
 def test_settings_has_an_income_picker_per_person(qtbot) -> None:
     window = _window(qtbot)
     dialog = window.open_settings()
-    assert set(dialog.tax_pickers) == {"ramin"}
-    picker = dialog.tax_pickers["ramin"]
+    assert set(dialog.tax_pickers) == {"casey"}
+    picker = dialog.tax_pickers["casey"]
     assert picker.currentText() == "Not set"
     assert picker.count() == 12  # "Not set" + 11 Ontario 2026 brackets
     assert picker.itemText(11) == "Over $258,482"
@@ -1995,13 +1995,13 @@ def test_settings_has_an_income_picker_per_person(qtbot) -> None:
 def test_picking_an_income_range_in_settings_applies_it(qtbot) -> None:
     window = _margin_gic_window(qtbot)
     dialog = window.open_settings()
-    picker = dialog.tax_pickers["ramin"]
+    picker = dialog.tax_pickers["casey"]
     picker.setCurrentIndex(picker.findData("on2026-258482"))
     table = window.dashboard.table
     texts = [table.item(r, 11).text() for r in range(table.rowCount())]
     assert any(t.startswith("GIC · Cdn div > ") for t in texts)
     # Reopening shows the saved choice, not "Not set".
-    assert window.open_settings().tax_pickers["ramin"].currentData() == "on2026-258482"
+    assert window.open_settings().tax_pickers["casey"].currentData() == "on2026-258482"
 
 
 def test_income_range_is_saved_and_restored(qtbot, tmp_path) -> None:
@@ -2012,13 +2012,13 @@ def test_income_range_is_saved_and_restored(qtbot, tmp_path) -> None:
         people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
     )
     qtbot.addWidget(first)
-    first.set_tax_bracket("ramin", "on2026-117045")
+    first.set_tax_bracket("casey", "on2026-117045")
 
     again = MainWindow(
         people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
     )
     qtbot.addWidget(again)
-    assert again.open_settings().tax_pickers["ramin"].currentData() == "on2026-117045"
+    assert again.open_settings().tax_pickers["casey"].currentData() == "on2026-117045"
 
 
 def test_a_failed_save_is_reported_but_still_applied(qtbot, tmp_path) -> None:
@@ -2030,7 +2030,7 @@ def test_a_failed_save_is_reported_but_still_applied(qtbot, tmp_path) -> None:
 
     window = _margin_gic_window(qtbot, preferences=_Broken(tmp_path / "p.json"))
     dialog = window.open_settings()
-    window.set_tax_bracket("ramin", "on2026-117045")
+    window.set_tax_bracket("casey", "on2026-117045")
     assert "Couldn't save" in dialog._error.text()
     table = window.dashboard.table
     assert any(table.item(r, 11).text().startswith("GIC · ") for r in range(table.rowCount()))
@@ -2041,7 +2041,7 @@ def test_an_outdated_saved_bracket_is_ignored(qtbot, tmp_path) -> None:
     from moneytor.persistence.preferences import Preferences, PreferencesStore
 
     store = PreferencesStore(tmp_path / "p.json")
-    store.save(Preferences(tax_brackets={"ramin": "on2019-retired-key"}))
+    store.save(Preferences(tax_brackets={"casey": "on2019-retired-key"}))
     window = MainWindow(
         people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
     )
@@ -2052,7 +2052,7 @@ def test_an_outdated_saved_bracket_is_ignored(qtbot, tmp_path) -> None:
 
 def test_a_gic_in_an_account_of_unknown_type_says_why_there_is_no_comparison(qtbot) -> None:
     window = _window(qtbot)  # the fixture's GIC sits in an account typed "GIC"
-    window.set_tax_bracket("ramin", "on2026-117045")
+    window.set_tax_bracket("casey", "on2026-117045")
     table = window.dashboard.table
     row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == "GIC-OAKEN-2027")
     assert table.item(row, 11).text() == "GIC"

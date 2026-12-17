@@ -64,16 +64,16 @@ def test_loads_full_person_credentials() -> None:
         environ={
             "MONEYTOR_DISPLAY_CURRENCY": "usd",
             "MONEYTOR_FX_API_KEY": "fx-key",
-            "MONEYTOR__ramin__QUESTRADE_REFRESH_TOKEN": "qt-token",
-            "MONEYTOR__ramin__WEALTHSIMPLE_EMAIL": "r@example.com",
-            "MONEYTOR__ramin__WEALTHSIMPLE_PASSWORD": "ws-pass",
+            "MONEYTOR__casey__QUESTRADE_REFRESH_TOKEN": "qt-token",
+            "MONEYTOR__casey__WEALTHSIMPLE_EMAIL": "r@example.com",
+            "MONEYTOR__casey__WEALTHSIMPLE_PASSWORD": "ws-pass",
         },
     )
     assert settings.display_currency is Currency.USD
     assert settings.fx_api_key is not None and settings.fx_api_key.reveal() == "fx-key"
     assert len(settings.people) == 1
     person = settings.people[0]
-    assert person.person_id == "ramin"
+    assert person.person_id == "casey"
     assert person.wealthsimple_email == "r@example.com"
     assert person.wealthsimple_password is not None
     assert person.wealthsimple_password.reveal() == "ws-pass"
@@ -118,7 +118,7 @@ def test_partial_wealthsimple_credentials_raise() -> None:
     with pytest.raises(ConfigError, match="WEALTHSIMPLE_PASSWORD"):
         load_settings(
             env_file=None,
-            environ={"MONEYTOR__ramin__WEALTHSIMPLE_EMAIL": "r@example.com"},
+            environ={"MONEYTOR__casey__WEALTHSIMPLE_EMAIL": "r@example.com"},
         )
 
 
@@ -128,13 +128,13 @@ def test_person_with_no_usable_credentials_raises() -> None:
     with pytest.raises(ConfigError, match="Unknown credential field"):
         load_settings(
             env_file=None,
-            environ={"MONEYTOR__ramin__ROBINHOOD_TOKEN": "x"},
+            environ={"MONEYTOR__casey__ROBINHOOD_TOKEN": "x"},
         )
 
 
 def test_malformed_credential_key_raises() -> None:
     with pytest.raises(ConfigError, match="Malformed credential key"):
-        load_settings(env_file=None, environ={"MONEYTOR__ramin": "x"})
+        load_settings(env_file=None, environ={"MONEYTOR__casey": "x"})
 
 
 # --------------------------------------------------------------------------- #

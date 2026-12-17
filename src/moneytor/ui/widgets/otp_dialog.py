@@ -18,7 +18,7 @@ def prompt_otp(
 ) -> str:
     """Ask the user for a 2FA code. Returns ``""`` if they cancel.
 
-    ``account`` names whose login this is (e.g. ``"ramin (you@example.com)"``)
+    ``account`` names whose login this is (e.g. ``"casey (you@example.com)"``)
     so the user knows which credentials/code to enter. Must run on the GUI thread.
     """
     who = f" for {account}" if account else ""

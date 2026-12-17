@@ -39,7 +39,7 @@ PROVIDER = StaticFxProvider(rates={(USD, CAD): Decimal("1.35"), (CAD, USD): Deci
 
 
 def _people() -> tuple[Person, ...]:
-    return (Person(id="ramin", name="Ramin", accounts=load_accounts(FIXTURE)),)
+    return (Person(id="casey", name="Casey", accounts=load_accounts(FIXTURE)),)
 
 
 def test_view_model_kpis_and_total() -> None:
@@ -91,7 +91,7 @@ def test_sidebar_lists_all_accounts() -> None:
 
 def test_filtering_by_account_reduces_rows_but_keeps_full_sidebar() -> None:
     people = _people()
-    only_tfsa = view_model_for(people, CAD, PROVIDER, account_ids=frozenset({"qt-tfsa-ramin"}))
+    only_tfsa = view_model_for(people, CAD, PROVIDER, account_ids=frozenset({"qt-tfsa-casey"}))
     assert only_tfsa.account_count == 1
     assert {r.symbol for r in only_tfsa.rows} == {"SHOP", "VFV", "CASH:CAD"}
     # Sidebar still shows all accounts even when filtered.

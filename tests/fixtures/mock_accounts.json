@@ -1,7 +1,7 @@
 [
   {
-    "id": "qt-tfsa-ramin",
-    "person_id": "ramin",
+    "id": "qt-tfsa-casey",
+    "person_id": "casey",
     "institution": "questrade",
     "account_type": "tfsa",
     "cash": { "amount": "1500.00", "currency": "CAD" },
@@ -28,8 +28,8 @@
     ]
   },
   {
-    "id": "ws-margin-ramin",
-    "person_id": "ramin",
+    "id": "ws-margin-casey",
+    "person_id": "casey",
     "institution": "wealthsimple",
     "account_type": "margin",
     "cash": { "amount": "300.00", "currency": "USD" },
@@ -47,8 +47,8 @@
     ]
   },
   {
-    "id": "qt-gic-ramin",
-    "person_id": "ramin",
+    "id": "qt-gic-casey",
+    "person_id": "casey",
     "institution": "questrade",
     "account_type": "gic",
     "cash": { "amount": "0.00", "currency": "CAD" },

@@ -252,7 +252,7 @@ def test_merge_results_sorted_by_symbol() -> None:
 
 def _fixture_people() -> tuple[Person, ...]:
     accounts = load_accounts(FIXTURE)
-    return (Person(id="ramin", name="Ramin", accounts=accounts),)
+    return (Person(id="casey", name="Casey", accounts=accounts),)
 
 
 def test_totals_by_currency_reconciles_to_sources() -> None:

@@ -26,7 +26,7 @@ PROVIDER = StaticFxProvider(rates={(USD, CAD): Decimal("1.35"), (CAD, USD): Deci
 
 
 def _report():
-    people = (Person(id="ramin", name="Ramin", accounts=load_accounts(FIXTURE)),)
+    people = (Person(id="casey", name="Casey", accounts=load_accounts(FIXTURE)),)
     snapshot = build_snapshot(people, CAD, PROVIDER, as_of="2026-06-08")
     return build_report(snapshot, PROVIDER)
 
@@ -43,7 +43,7 @@ def test_report_model_totals_and_sorting() -> None:
     # Holdings sorted by value descending.
     values = [h.value.amount for h in report.holdings]
     assert values == sorted(values, reverse=True)
-    assert report.people[0].name == "Ramin"
+    assert report.people[0].name == "Casey"
     assert len(report.people[0].accounts) == 3
 
 
@@ -155,7 +155,7 @@ def test_pdf_handles_non_latin1_names_without_crashing() -> None:
     first = accounts[0]
     renamed = replace(first.holdings[0], name="Açao — Empresa €uro • Ω")
     patched = replace(first, holdings=(renamed, *first.holdings[1:]))
-    people = (Person(id="ramin", name="Ramin", accounts=(patched, *accounts[1:])),)
+    people = (Person(id="casey", name="Casey", accounts=(patched, *accounts[1:])),)
     report = build_report(build_snapshot(people, CAD, PROVIDER), PROVIDER)
     pdf = render_pdf(report)
     assert pdf.startswith(b"%PDF")

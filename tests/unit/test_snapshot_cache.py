@@ -21,7 +21,7 @@ FIXTURE = Path(__file__).parent.parent / "fixtures" / "mock_accounts.json"
 
 
 def _people() -> tuple[Person, ...]:
-    return (Person(id="ramin", name="Ramin", accounts=load_accounts(FIXTURE)),)
+    return (Person(id="casey", name="Casey", accounts=load_accounts(FIXTURE)),)
 
 
 def test_missing_cache_returns_none(tmp_path: Path) -> None:
@@ -39,7 +39,7 @@ def test_roundtrip_preserves_data(tmp_path: Path) -> None:
     assert len(loaded.people) == 1
 
     person = loaded.people[0]
-    assert person.name == "Ramin"
+    assert person.name == "Casey"
     assert len(person.accounts) == 3
     tfsa = person.accounts[0]
     assert tfsa.cash == Money.of("1500.00", Currency.CAD)

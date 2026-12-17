@@ -42,7 +42,7 @@ def _holding(symbol: str, currency: Currency, market: str) -> Holding:
 def _account(currency: Currency, holdings: tuple[Holding, ...]) -> Account:
     return Account(
         id="acct-1",
-        person_id="ramin",
+        person_id="casey",
         institution=Institution.QUESTRADE,
         account_type=AccountType.TFSA,
         cash=Money.of("50", currency),

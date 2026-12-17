@@ -37,7 +37,7 @@ def test_load_accounts_maps_fixture_to_domain_models() -> None:
     assert len(accounts) == 3
 
     tfsa = accounts[0]
-    assert tfsa.id == "qt-tfsa-ramin"
+    assert tfsa.id == "qt-tfsa-casey"
     assert tfsa.institution is Institution.QUESTRADE
     assert tfsa.account_type is AccountType.TFSA
     assert tfsa.cash == Money.of("1500.00", Currency.CAD)

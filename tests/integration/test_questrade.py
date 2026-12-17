@@ -90,7 +90,7 @@ def _client(handler=_handler) -> httpx.Client:
 def _connector(tmp_path: Path, handler=_handler) -> QuestradeConnector:
     store = TokenStore(tmp_path / "tokens.json")
     return QuestradeConnector(
-        person_id="ramin",
+        person_id="casey",
         seed_refresh_token="seed-token-1",
         token_store=store,
         client=_client(handler),
@@ -109,18 +109,18 @@ def test_connector_satisfies_protocol(tmp_path: Path) -> None:
 def test_authenticate_persists_rotated_token(tmp_path: Path) -> None:
     store = TokenStore(tmp_path / "tokens.json")
     connector = QuestradeConnector(
-        person_id="ramin",
+        person_id="casey",
         seed_refresh_token="seed-token-1",
         token_store=store,
         client=_client(),
     )
     connector.authenticate()
-    assert store.get("questrade", "ramin") == "rotated-token-2"
+    assert store.get("questrade", "casey") == "rotated-token-2"
 
 
 def test_cached_token_preferred_over_seed(tmp_path: Path) -> None:
     store = TokenStore(tmp_path / "tokens.json")
-    store.save("questrade", "ramin", "cached-token")
+    store.save("questrade", "casey", "cached-token")
     captured: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -129,7 +129,7 @@ def test_cached_token_preferred_over_seed(tmp_path: Path) -> None:
         return _handler(request)
 
     connector = QuestradeConnector(
-        person_id="ramin",
+        person_id="casey",
         seed_refresh_token="seed-token-1",
         token_store=store,
         client=_client(handler),
@@ -140,7 +140,7 @@ def test_cached_token_preferred_over_seed(tmp_path: Path) -> None:
 
 def test_stale_cache_falls_back_to_seed(tmp_path: Path) -> None:
     store = TokenStore(tmp_path / "tokens.json")
-    store.save("questrade", "ramin", "stale-cached-token")
+    store.save("questrade", "casey", "stale-cached-token")
     captured: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -152,7 +152,7 @@ def test_stale_cache_falls_back_to_seed(tmp_path: Path) -> None:
         return _handler(request)
 
     connector = QuestradeConnector(
-        person_id="ramin",
+        person_id="casey",
         seed_refresh_token="seed-token-1",
         token_store=store,
         client=_client(handler),
@@ -161,7 +161,7 @@ def test_stale_cache_falls_back_to_seed(tmp_path: Path) -> None:
 
     # Stale cache tried first, then the seed; the rotated token overwrites cache.
     assert captured == ["stale-cached-token", "seed-token-1"]
-    assert store.get("questrade", "ramin") == "rotated-token-2"
+    assert store.get("questrade", "casey") == "rotated-token-2"
 
 
 def test_auth_400_with_only_seed_raises_auth_error(tmp_path: Path) -> None:
@@ -182,7 +182,7 @@ def test_auth_401_raises_auth_error(tmp_path: Path) -> None:
 
 def test_missing_seed_raises_auth_error(tmp_path: Path) -> None:
     connector = QuestradeConnector(
-        person_id="ramin",
+        person_id="casey",
         seed_refresh_token="",
         token_store=TokenStore(tmp_path / "tokens.json"),
         client=_client(),

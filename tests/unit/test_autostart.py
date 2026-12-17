@@ -195,11 +195,11 @@ def test_windows_bootstrap_survives_backslash_paths() -> None:
     # The paths are injected with repr(), so a Windows path's backslashes must
     # not turn into escape sequences inside the -c payload.
     registry = _FakeRegistry()
-    backend = WindowsAutostart(registry=registry, root=r"C:\Users\ramin\moneytor")
+    backend = WindowsAutostart(registry=registry, root=r"C:\Users\casey\moneytor")
     backend.enable()
 
     command = registry.values[APP_NAME]
-    assert r"C:\\Users\\ramin\\moneytor" in command  # repr() doubled each backslash
+    assert r"C:\\Users\\casey\\moneytor" in command  # repr() doubled each backslash
     # list2cmdline wraps the payload in quotes and escapes nothing else here.
     payload = command.split(" -c ", 1)[1].strip('"')
     compile(payload, "<bootstrap>", "exec")  # raises SyntaxError if malformed

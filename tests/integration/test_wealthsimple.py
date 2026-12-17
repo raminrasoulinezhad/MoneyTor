@@ -129,7 +129,7 @@ def _data_handler(request: httpx.Request) -> httpx.Response | None:
 
 def _connector(handler, tmp_path: Path, otp_provider=None) -> WealthsimpleConnector:
     return WealthsimpleConnector(
-        person_id="ramin",
+        person_id="casey",
         email="r@example.com",
         password=Secret("pw"),
         otp_provider=otp_provider,
@@ -189,7 +189,7 @@ def test_otp_required_but_no_provider_raises(tmp_path: Path) -> None:
 
 def test_stored_refresh_token_skips_password_login(tmp_path: Path) -> None:
     store = TokenStore(tmp_path / "tokens.json")
-    store.save("wealthsimple", "ramin", "stored-refresh")
+    store.save("wealthsimple", "casey", "stored-refresh")
     grants: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -199,7 +199,7 @@ def test_stored_refresh_token_skips_password_login(tmp_path: Path) -> None:
         return _data_handler(request) or httpx.Response(404)
 
     connector = WealthsimpleConnector(
-        person_id="ramin",
+        person_id="casey",
         email="r@example.com",
         password=Secret("pw"),
         token_store=store,
