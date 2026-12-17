@@ -47,7 +47,7 @@ tests/
   integration/           connectors and GUI
   e2e/                   real start-up against a throwaway .env and cache
   fixtures/              demo portfolio for the mock connector and demo mode
-scripts/                 launcher, desktop-entry installer, Wealthsimple probe
+scripts/                 launcher and desktop-entry installer
 packaging/               desktop entry and icon
 docs/                    screenshots and research notes
 .claude/skills/          repo-maintenance skill for Claude Code
