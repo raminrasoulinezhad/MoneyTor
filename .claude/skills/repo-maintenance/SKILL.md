@@ -96,7 +96,10 @@ anything you must show: `sed "s/$word/<NAME>/Ig"`.
 - Images in `docs/` show demo or private-mode data only. Look at them.
 - Branches on GitHub: `git ls-remote --heads origin`. Local `origin/*`
   refs may be stale; `git fetch --prune` before trusting `git branch -r`.
-- Secrets in history: `uvx gitleaks git --no-banner` (step 1's pre-commit run
+- Secrets in history: gitleaks is a Go binary, not on PyPI, so `uvx` can't
+  fetch it. Use the copy pre-commit built:
+  `$(ls ~/.cache/pre-commit/*/golangenv-*/bin/gitleaks | head -1) git --no-banner`
+  (step 1's pre-commit run
   covers only the working tree). The permission system may block this or
   `git fetch --prune`; if so, list it under "needs the owner" rather than
   working around the block.
