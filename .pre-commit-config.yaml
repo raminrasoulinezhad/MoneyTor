@@ -10,14 +10,17 @@ repos:
       - id: detect-private-key
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.20
+    # Keep in step with the ruff version in uv.lock, so the hook and
+    # `uv run ruff` never disagree.
+    rev: v0.15.16
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix]
       - id: ruff-format
 
   # License headers — inserts/maintains the SPDX header on source files at
-  # commit time. --use-current-year keeps the copyright year current.
+  # commit time. --use-current-year stamps new files with this year;
+  # --allow-past-years keeps older headers valid instead of rewriting them.
   - repo: https://github.com/Lucas-C/pre-commit-hooks
     rev: v1.5.6
     hooks:
@@ -28,6 +31,7 @@ repos:
           - --license-filepath
           - .license-header.txt
           - --use-current-year
+          - --allow-past-years
           - --comment-style
           - "#"
 

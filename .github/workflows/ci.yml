@@ -76,5 +76,15 @@ jobs:
         # src/ is at 10.00, so any new warning fails the build.
         run: uv run pylint src/ --fail-under=10
 
+      - name: Pre-commit hooks
+        # Licence headers, whitespace, and file checks run locally only as
+        # hooks, which can be skipped. gitleaks has its own workflow.
+        env:
+          SKIP: gitleaks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
       - name: Test
+        # Fails below the coverage floor in pyproject.toml. The timeout stops
+        # a test stuck on a dialog from holding the runner for hours.
+        timeout-minutes: 10
         run: uv run pytest --cov --cov-report=term-missing
