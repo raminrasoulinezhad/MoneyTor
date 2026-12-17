@@ -96,6 +96,7 @@ class MainWindow(QMainWindow):
         autostart: Autostart | None = None,
         asset_map: AssetMap | None = None,
         preferences: PreferencesStore | None = None,
+        password: str | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -139,6 +140,10 @@ class MainWindow(QMainWindow):
 
         self._build_toolbar()
         self._build_body()
+        # Known without locking, so Log out and the private-mode reveal work
+        # even when the start-up password is switched off in Settings.
+        if password is not None:
+            self._remember_password(password)
 
         find_shortcut = QShortcut(QKeySequence.StandardKey.Find, self)
         find_shortcut.activated.connect(self.dashboard.focus_search)
@@ -218,7 +223,7 @@ class MainWindow(QMainWindow):
         ``cancelled`` signals (e.g. to defer loading data until after unlock).
         Remembers the password so the user can re-lock later via Log out.
         """
-        self.remember_password(expected_password)
+        self._remember_password(expected_password)
         # The settings dialog is application-modal and would stay usable on top
         # of the overlay, so locking must dismiss it.
         if self._settings_dialog is not None:
@@ -230,17 +235,6 @@ class MainWindow(QMainWindow):
         overlay.raise_()
         self._lock_overlay = overlay
         return overlay
-
-    def remember_password(self, expected_password: str) -> None:
-        """Know the password without locking: enables Log out and the reveal check."""
-        self._expected_password = expected_password
-        self._logout_button.setVisible(True)
-        self._sync_settings()
-
-    @property
-    def password_at_start(self) -> bool:
-        """Whether the saved preference asks for the password at start-up."""
-        return self._preferences.require_password
 
     @property
     def is_locked(self) -> bool:
@@ -528,6 +522,12 @@ class MainWindow(QMainWindow):
             password_at_start=self._preferences.require_password,
             password_configured=self._expected_password is not None,
         )
+
+    def _remember_password(self, expected_password: str) -> None:
+        """Know the password without locking: enables Log out and the reveal check."""
+        self._expected_password = expected_password
+        self._logout_button.setVisible(True)
+        self._sync_settings()
 
     def _on_password_at_start_requested(self, required: bool) -> None:
         """Save the start-up password choice. Turning it off needs the password."""

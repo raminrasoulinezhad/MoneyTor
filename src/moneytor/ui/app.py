@@ -320,13 +320,15 @@ def build_window() -> MainWindow:  # pylint: disable=too-many-statements
     # Build the cockpit empty and show it maximized first, so the password gate
     # below can lock the *same* window (a full-screen overlay) rather than a
     # separate dialog. No data is loaded until the app is unlocked.
+    preferences = PreferencesStore(storage.preferences_path)
     window = MainWindow(
         people=(),
         provider=provider,
         display_currency=currency,
         loader=loader,
         asset_map=_load_asset_map(storage.listings_path),
-        preferences=PreferencesStore(storage.preferences_path),
+        preferences=preferences,
+        password=None if settings.app_password is None else settings.app_password.reveal(),
     )
     storage.add_listener(lambda: _follow_storage(storage, cache, token_store, window))
     window.attach_storage(storage)
@@ -371,13 +373,11 @@ def build_window() -> MainWindow:  # pylint: disable=too-many-statements
     # Gate the cockpit behind the configured password (MONEYTOR_APP_PASSWORD) as a
     # full-window lock overlay; data loads only once unlocked. Unset = no gate.
     # The user may switch the start-up gate off in Settings; Log out still locks.
-    if settings.app_password is not None and window.password_at_start:
+    if settings.app_password is not None and preferences.load().require_password:
         overlay = window.lock(settings.app_password.reveal())
         overlay.unlocked.connect(load_data)
         overlay.cancelled.connect(window.close)
     else:
-        if settings.app_password is not None:
-            window.remember_password(settings.app_password.reveal())
         load_data()
 
     return window

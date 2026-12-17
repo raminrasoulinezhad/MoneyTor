@@ -555,10 +555,13 @@ def test_turning_off_the_start_up_password_requires_it(qtbot, monkeypatch, tmp_p
 
     store = PreferencesStore(tmp_path / "p.json")
     window = MainWindow(
-        people=_people(), provider=PROVIDER, autostart=_FakeAutostart(), preferences=store
+        people=_people(),
+        provider=PROVIDER,
+        autostart=_FakeAutostart(),
+        preferences=store,
+        password="hunter2",
     )
     qtbot.addWidget(window)
-    window.remember_password("hunter2")
     dialog = window.open_settings()
     assert dialog.password_checkbox.isEnabled() and dialog.password_checkbox.isChecked()
     monkeypatch.setattr(mw.QMessageBox, "warning", lambda *a, **k: None)
@@ -566,12 +569,12 @@ def test_turning_off_the_start_up_password_requires_it(qtbot, monkeypatch, tmp_p
     # Wrong password: stays on, checkbox snaps back.
     monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: ("nope", True))
     dialog.password_checkbox.setChecked(False)
-    assert window.password_at_start and dialog.password_checkbox.isChecked()
+    assert store.load().require_password and dialog.password_checkbox.isChecked()
 
     # Correct password: off, and saved.
     monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: ("hunter2", True))
     dialog.password_checkbox.setChecked(False)
-    assert not window.password_at_start and not store.load().require_password
+    assert not store.load().require_password
 
     # Turning it back on needs no password.
     monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: pytest.fail("asked"))
