@@ -153,6 +153,11 @@ def test_annual_dividend_income_zero_without_yields() -> None:
         ("Tangerine GIC 5.25 % cashable", Decimal("0.0525")),
         ("GIC-2026", None),  # no rate encoded
         ("plain savings", None),
+        ("GIC 3% bonus 4%", Decimal("0.03")),  # first percentage wins
+        ("GIC\t5%\t2027", Decimal("0.05")),  # tab whitespace
+        ("GIC 03% 1yr", Decimal("0.03")),  # leading zero
+        ("GIC 0% promo", Decimal("0")),  # explicit zero rate
+        ("", None),  # empty string
     ],
 )
 def test_gic_interest_rate_parsing(text: str, expected: Decimal | None) -> None:
@@ -604,20 +609,6 @@ def test_annual_gic_interest_falls_back_to_rate_in_symbol() -> None:
 
 def test_annual_gic_interest_empty_snapshot_is_zero() -> None:
     assert annual_gic_interest(build_snapshot((), CAD, PROVIDER)) == Money.zero(CAD)
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("GIC 3% bonus 4%", Decimal("0.03")),  # first percentage wins
-        ("GIC\t5%\t2027", Decimal("0.05")),  # tab whitespace
-        ("GIC 03% 1yr", Decimal("0.03")),  # leading zero
-        ("GIC 0% promo", Decimal("0")),  # explicit zero rate
-        ("", None),  # empty string
-    ],
-)
-def test_gic_interest_rate_edge_cases(text: str, expected: Decimal | None) -> None:
-    assert gic_interest_rate(text) == expected
 
 
 # --------------------------------------------------------------------------- #

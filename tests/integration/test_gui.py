@@ -17,9 +17,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-
-pytest.importorskip("pytestqt")
-
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHeaderView
 
