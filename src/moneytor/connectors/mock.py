@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any  # nodes are decoded JSON from the fixture file, checked field by field
 
 from moneytor.domain.enums import AccountType, AssetClass, Currency, Institution
 from moneytor.domain.models import Account, Holding

@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from typing import Any
+from typing import Any  # a task may return anything; the result is passed on untouched
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QObject, QThread, Signal
 
 # report(done, total, label): how many fetches are complete out of the total,
 # plus a human-readable label for the one currently in flight.
@@ -40,7 +40,7 @@ class FetchWorker(QThread):
     failed = Signal(object)
     progress = Signal(int, int, str)  # done, total, label
 
-    def __init__(self, task: Callable[..., Any], parent: Any | None = None) -> None:
+    def __init__(self, task: Callable[..., Any], parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._task = task
         self._wants_progress = _accepts_positional_arg(task)

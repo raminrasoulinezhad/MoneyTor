@@ -54,6 +54,17 @@ class ThemeTokens:
         "#a855f7",  # violet — Margin & Cash
         "#94a3b8",  # slate — Other
     )
+    # Chart slices, in order: a categorical palette anchored on the emerald accent.
+    chart_colors: tuple[str, ...] = (
+        "#10b981",
+        "#3b82f6",
+        "#f59e0b",
+        "#ef4444",
+        "#8b5cf6",
+        "#14b8a6",
+        "#ec4899",
+        "#84cc16",
+    )
 
     # Layout
     spacing: int = 10

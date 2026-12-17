@@ -36,7 +36,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any  # nodes are decoded GraphQL JSON, an external and loosely typed payload
 
 import httpx
 

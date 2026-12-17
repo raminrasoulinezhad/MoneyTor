@@ -37,18 +37,6 @@ MODES: tuple[str, ...] = (
     "Concentration",
 )
 
-# A pleasant categorical palette anchored on the emerald accent.
-_PALETTE = [
-    "#10b981",
-    "#3b82f6",
-    "#f59e0b",
-    "#ef4444",
-    "#8b5cf6",
-    "#14b8a6",
-    "#ec4899",
-    "#84cc16",
-]
-
 # Slices below these fractions of the total are grouped into a catch-all.
 _HOLDINGS_THRESHOLD = Decimal("0.01")  # holdings pie: < 1% -> "Others"
 _SECTOR_THRESHOLD = Decimal("0.02")  # sector pie: < 2% -> "Other"
@@ -88,7 +76,10 @@ def _donut_html(
                 values=[float(value) for _, value, _ in slices],
                 customdata=[detail for _, _, detail in slices],
                 hole=0.5,
-                marker={"colors": _PALETTE, "line": {"color": tokens.surface, "width": 2}},
+                marker={
+                    "colors": list(tokens.chart_colors),
+                    "line": {"color": tokens.surface, "width": 2},
+                },
                 # Symbol-only labels drawn on the slices keep the pie large;
                 # the percentage is still available on hover.
                 textinfo="label",
