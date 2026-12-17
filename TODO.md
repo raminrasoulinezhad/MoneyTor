@@ -1,6 +1,6 @@
 # TODO
 
-Known gaps as of **v1.8.0**. Nothing here blocks using the app — it all runs,
+Known gaps as of **v1.14**. Nothing here blocks using the app — it all runs,
 and the full suite is green.
 
 ---
@@ -37,4 +37,4 @@ run on the OS it targets. The Linux backend is verified end to end
   fractions instead of dollars would render identically and remove them
 - **The bundled sector table is hand-maintained.** `aggregation/default_sectors.py`
   covers the tickers seen so far; a new holding your broker doesn't classify
-  still shows "Unknown" until it's added there or to `.cache/sectors.json`
+  still shows "Unknown" until it's added there or to `sectors.json` in the data folder

@@ -36,15 +36,21 @@ src/
     connectors/          Wealthsimple, Questrade, mock + error types
     fx/                  currency conversion
     aggregation/         pure transforms: normalize, merge, roll up
+    tax/                 tax brackets and the Tax fit column (pure)
     reporting/           PDF / Markdown exporters
     persistence/         snapshot cache, token store, backup folder
     ui/                  PySide6 widgets, theme, view-models
     autostart.py         launch-at-login (XDG / LaunchAgent / HKCU Run)
+    formatting.py        quantity, sector and asset-class labels
 tests/
   unit/                  pure logic
   integration/           connectors and GUI
   e2e/                   real start-up against a throwaway .env and cache
-  fixtures/              sanitized broker payloads
+  fixtures/              demo portfolio for the mock connector and demo mode
+scripts/                 launcher, desktop-entry installer, Wealthsimple probe
+packaging/               desktop entry and icon
+docs/                    screenshots and research notes
+.claude/skills/          repo-maintenance skill for Claude Code
 ```
 
 ---
@@ -63,7 +69,9 @@ fx ─────────┘
 - **`Decimal` everywhere** for money. Never `float`
 - **Frozen dataclasses** for domain models
 - **Connectors return domain models**, never raw payloads, and raise `ConnectorError` subclasses rather than network exceptions
-- **The UI imports view-models**, never connectors
+- **The UI imports view-models**, never connectors. Two exceptions: `ui/app.py`
+  wires connectors to the window, and `main_window.py` catches `ConnectorError`
+  to show its message
 
 ---
 
