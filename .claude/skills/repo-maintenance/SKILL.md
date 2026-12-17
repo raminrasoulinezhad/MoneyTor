@@ -128,8 +128,10 @@ anything you must show: `sed "s/$word/<NAME>/Ig"`.
 - Design numbers in CLAUDE.md (padding, radius) match `ui/theme/tokens.py`
 
 ### D. Tests
-- Coverage gaps from step 1. Money math and anything that moves user data
-  (`persistence/`) matter most
+- Coverage is held at 99% by `fail_under` in `pyproject.toml`. A new gap is a
+  finding; money math, connectors, and `persistence/` matter most. Don't chase
+  defensive guards that cannot trigger
+- A test that needs the internet must skip when offline, not fail
 - Tests that touch the network: `grep -rnE "urlopen|httpx\.|requests\.|socket" tests`
 - Tests that assert nothing, are skipped, use `importorskip` on a declared
   dev dependency, or duplicate another test
@@ -150,6 +152,8 @@ anything you must show: `sed "s/$word/<NAME>/Ig"`.
   can't see the project's packages and reports false positives)
 - Outdated: `uv lock --upgrade --dry-run`. Report; don't upgrade
 - Pre-commit hook versions (`.pre-commit-config.yaml` revs) match `uv.lock`
+- The licence hook keeps `--allow-past-years`, or every header is flagged
+  on New Year
 
 ### G. Repo hygiene
 - Junk on disk that nothing creates any more (`git status --ignored`). Report it; don't delete
@@ -182,6 +186,10 @@ fix-now items; only the needs-a-decision items wait for their answer.
 - A pylint design limit (`too-many-*`) is fixed by moving code, not by a
   disable. Check that the fix doesn't trip a neighbouring limit
   (fewer public methods can mean more locals in the caller).
+- Renaming a placeholder (a person id, a ticker): grep that the new name is
+  unused first, or two test people collapse into one.
+- In tests, fake a Qt class through the module that imports it, never by
+  patching the real class: pytest-qt shares it and later tests break.
 - A justifying comment on an import goes at the end of that line. A comment
   line inside the import block breaks ruff's import sorting.
 - Commit message: one plain sentence saying what changed and why, ending

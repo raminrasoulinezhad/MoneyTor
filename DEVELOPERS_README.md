@@ -113,6 +113,13 @@ version lives — `pyproject.toml` reads it from there. Bump it per semver:
   adds up to the total, allocations sum to one, …) across 25 random ones
 - A hung test (a thread waiting on a dialog nobody answers) stalls the run;
   wrap ad-hoc runs in `timeout 300`
+- Coverage must stay at 99% or more (`fail_under` in `pyproject.toml`); what
+  is left untested is defensive guards that cannot trigger in a test run
+- Tests never reach a broker or the internet, except one check that
+  stockanalysis.com still publishes chart pages; it skips when offline
+- Fake a Qt class through the module that imports it
+  (`monkeypatch.setattr(module, "QApplication", Fake)`), never by patching an
+  attribute on the real class: pytest-qt shares it, and every later test breaks
 
 ---
 
@@ -122,7 +129,7 @@ Two workflows, both on push and pull request:
 
 | Workflow | Runs |
 | --- | --- |
-| `ci.yml` | `ruff check`, `ruff format --check`, `mypy src`, `pylint --fail-under=10`, `pytest --cov` on Python 3.12 and 3.14 |
+| `ci.yml` | `ruff check`, `ruff format --check`, `mypy src`, `pylint --fail-under=10`, the pre-commit hooks (except gitleaks), and `pytest --cov` on Python 3.12 and 3.14 |
 | `secret-scan.yml` | `gitleaks` over the full git history |
 
 - **3.12 and 3.14** are the ends of the supported range — the floor from
