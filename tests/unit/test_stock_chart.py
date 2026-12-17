@@ -11,6 +11,8 @@ from __future__ import annotations
 import urllib.error
 import urllib.request
 
+import pytest
+
 from moneytor.ui.stock_chart import CHART_USER_AGENT, chart_is_missing, chart_url
 
 _PNE = "https://stockanalysis.com/chart/TSX:PNE/"
@@ -72,18 +74,22 @@ def test_only_a_404_means_the_chart_is_missing() -> None:
 
 
 def test_scr_and_tou_charts_are_published() -> None:
+    # Live check that the site still publishes these pages. Skipped offline.
     assert _status("https://stockanalysis.com/chart/TSX:SCR/") == 200
     assert _status("https://stockanalysis.com/chart/TSX:TOU/") == 200
     assert _status("https://stockanalysis.com/chart/SCR/") == 404
 
 
 def _status(url: str) -> int:
+    """The HTTP status for ``url``; skips the test when the site can't be reached."""
     request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": CHART_USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=10) as response:
             return int(response.status)
-    except urllib.error.HTTPError as exc:
+    except urllib.error.HTTPError as exc:  # the site answered: a real result
         return int(exc.code)
+    except (urllib.error.URLError, TimeoutError) as exc:  # no answer: offline, DNS, timeout
+        pytest.skip(f"stockanalysis.com unreachable: {exc}")
 
 
 def test_own_ticker_wins_over_another_listing() -> None:
