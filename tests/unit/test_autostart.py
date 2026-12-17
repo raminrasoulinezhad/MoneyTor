@@ -265,3 +265,90 @@ def test_project_root_is_the_repo_checkout() -> None:
     root = project_root()
     assert (root / "src" / "main.py").is_file()
     assert (root / "pyproject.toml").is_file()
+
+
+# --------------------------------------------------------------------------- #
+# Failures, the Windows interpreter, and the real registry wrapper
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("backend_type", [LinuxAutostart, MacAutostart])
+def test_write_and_remove_errors_are_wrapped(tmp_path, backend_type) -> None:
+    blocker = tmp_path / "blocked"
+    blocker.write_text("not a directory", encoding="utf-8")
+    root = _repo(tmp_path)
+    backend = backend_type(blocker, root=root)
+    with pytest.raises(AutostartError, match="Could not write"):
+        backend.enable()
+    # A folder where the entry file should be can't be unlinked.
+    backend = backend_type(tmp_path / "entries", root=root)
+    backend.path.mkdir(parents=True)
+    with pytest.raises(AutostartError, match="Could not remove"):
+        backend.disable()
+
+
+@pytest.mark.parametrize("has_pythonw", [True, False])
+def test_windows_prefers_the_windowless_interpreter(tmp_path, monkeypatch, has_pythonw) -> None:
+    import moneytor.autostart as module
+
+    python = tmp_path / "python.exe"
+    python.write_text("", encoding="utf-8")
+    if has_pythonw:
+        (tmp_path / "pythonw.exe").write_text("", encoding="utf-8")
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(module.sys, "executable", str(python))
+    expected = tmp_path / ("pythonw.exe" if has_pythonw else "python.exe")
+    assert module._gui_python() == str(expected)
+
+
+class _FakeWinreg:
+    """The slice of ``winreg`` the Run-key wrapper uses, held in a dict."""
+
+    HKEY_CURRENT_USER = "HKCU"
+    KEY_SET_VALUE = 2
+    REG_SZ = 1
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    class _Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc) -> None:
+            return None
+
+    def OpenKey(self, *_args):
+        return self._Key()
+
+    def CreateKey(self, *_args):
+        return self._Key()
+
+    def QueryValueEx(self, _key, name):
+        if name not in self.values:
+            raise FileNotFoundError(name)
+        return self.values[name], self.REG_SZ
+
+    def SetValueEx(self, _key, name, _reserved, _kind, value) -> None:
+        self.values[name] = value
+
+    def DeleteValue(self, _key, name) -> None:
+        if name not in self.values:
+            raise FileNotFoundError(name)
+        del self.values[name]
+
+
+def test_the_registry_wrapper_reads_writes_and_deletes(monkeypatch) -> None:
+    import sys
+
+    from moneytor.autostart import _WinRegistry
+
+    fake = _FakeWinreg()
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    registry = _WinRegistry()
+    assert registry.read(APP_NAME) is None
+    registry.write(APP_NAME, "pythonw.exe main.py")
+    assert registry.read(APP_NAME) == "pythonw.exe main.py"
+    registry.delete(APP_NAME)
+    registry.delete(APP_NAME)  # already gone: no error
+    assert registry.read(APP_NAME) is None
