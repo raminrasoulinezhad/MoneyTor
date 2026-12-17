@@ -95,3 +95,9 @@ def _status(url: str) -> int:
 def test_own_ticker_wins_over_another_listing() -> None:
     url = chart_url("CCO", [("CCJ", "NYSE"), ("CCO", "TSX")])
     assert url == "https://stockanalysis.com/chart/TSX:CCO/"
+
+
+def test_cash_lines_and_unreadable_suffixed_listings_have_no_chart() -> None:
+    assert chart_url("CASH:USD", [("CASH:USD", "")]) is None
+    # A listing that names a venue but can't be read is never guessed as US.
+    assert chart_url("XYZ", [("CASH:XYZ.TO", "")]) is None

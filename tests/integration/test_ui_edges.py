@@ -115,3 +115,16 @@ def test_stores_follow_the_data_folder(qtbot, tmp_path: Path) -> None:
     app_module._follow_storage(storage, cache, tokens, window)
     tokens.save("questrade", "casey", "t")
     assert storage.token_path.exists()
+
+
+def test_table_column_fitting_before_data_and_without_width(qtbot) -> None:
+    from moneytor.ui.widgets.holdings_table import HoldingsTable
+
+    table = HoldingsTable()
+    qtbot.addWidget(table)
+    table._natural = []
+    table._fit_to_viewport()  # nothing measured yet: no-op
+    table._natural = [50] * table.columnCount()
+    table.viewport().resize(0, 0)
+    table._fit_to_viewport()  # no width yet: natural widths are used as-is
+    assert table.columnWidth(0) == 50

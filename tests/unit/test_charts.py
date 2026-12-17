@@ -277,3 +277,58 @@ def test_every_new_chart_hides_dollar_amounts() -> None:
         html = chart_html(mode, rows, DARK, height=180)
         assert "%{value}" not in html
         assert rows[0].value.format() not in html
+
+
+# --------------------------------------------------------------------------- #
+# Grouping helpers on odd rows
+# --------------------------------------------------------------------------- #
+
+
+def test_non_positive_rows_are_left_out_of_every_grouping() -> None:
+    from moneytor.ui.charts import _accounts, _add
+
+    rows = (_row("A", "100", "1.0", "Energy"), _row("DEBT", "-50", "0.0", "Energy"))
+    totals: dict[str, Decimal] = {}
+    _add(totals, "x", Decimal("0"))
+    assert totals == {}
+    assert _accounts(rows) == {"Unsplit": Decimal("100")}
+    assert "1 holding" in sector_pie_html(rows, DARK)  # the debt row isn't counted
+
+
+def test_cash_and_listing_labels_fall_back_sensibly() -> None:
+    from moneytor.ui.charts import _cash_market, _listing_market
+
+    usd_cash = _row("CASH", "10", "0.1", asset_class="cash", currency=Currency.USD)
+    assert _cash_market(usd_cash) == "Cash USD"
+    plain = HoldingRow(
+        symbol="CASH",
+        asset_class="cash",
+        quantity=Decimal("1"),
+        value=Money.of("1", Currency.CAD),
+        allocation=Decimal("0"),
+    )
+    assert _cash_market(plain) == "Cash"
+    no_price = HoldingRow(
+        symbol="X",
+        asset_class="equity",
+        quantity=Decimal("1"),
+        value=Money.of("1", Currency.CAD),
+        allocation=Decimal("0"),
+    )
+    assert _listing_market(no_price) == "Unknown"
+
+
+def test_gain_income_and_unknown_mode_labels() -> None:
+    from moneytor.ui.charts import _gain_or_loss, _income_type, _totals_for
+
+    free = _row("GIFT", "100", "1.0", cost="0")
+    assert _gain_or_loss(free) == "Cost unknown"
+    assert _income_type(free) == "Unknown"
+    assert _totals_for("No such mode", (free,)) == {}
+
+
+def test_concentration_with_none_or_one_holding() -> None:
+    from moneytor.ui.charts import _concentration
+
+    assert _concentration(()) == {}
+    assert _concentration((_row("ONLY", "100", "1.0"),)) == {"ONLY": Decimal("100")}

@@ -728,3 +728,37 @@ def test_rows_carry_a_tax_fit_even_without_brackets() -> None:
     vm = view_model_for(_people(), CAD, PROVIDER)
     assert all(r.tax_fit is not None for r in vm.rows)
     assert all(r.tax_fit.priority is None for r in vm.rows)
+
+
+# --------------------------------------------------------------------------- #
+# Prices and 52-week highs when a rate or a price is missing
+# --------------------------------------------------------------------------- #
+
+
+def test_a_price_only_reported_in_cad_needs_a_provider() -> None:
+    # An NYSE listing (native USD) reported only in CAD can't be priced without FX.
+    unified = merge_holdings((_oxy_source("NYSE", "2", "100", CAD),), CAD, _FX)[0]
+    assert _native_unit_price(unified, None) is None
+    assert _native_unit_price(unified, _FX) is not None
+
+
+def test_no_gap_without_a_price() -> None:
+    unified = merge_holdings((_oxy_source("NYSE", "0", "0", USD),), CAD, _FX)[0]
+    assert _high_52w_pct(unified, _FX) is None
+
+
+def test_a_high_in_another_currency_needs_a_provider() -> None:
+    source = replace(_oxy_source("", "2", "100", CAD), high_52w=Money.of("80", USD))
+    unified = merge_holdings((source,), CAD, _FX)[0]
+    assert _high_52w_pct(unified, None) is None
+    zero_rate = StaticFxProvider(rates={(USD, CAD): Decimal("0")})
+    assert _high_52w_pct(unified, zero_rate) is None  # converts to zero: no gap
+
+
+def test_a_person_with_no_selected_accounts_is_left_out() -> None:
+    from moneytor.ui.viewmodels import filter_people
+
+    other = Person(id="sam", name="Sam", accounts=_people()[0].accounts[:1])
+    people = (*_people(), replace(other, accounts=()))
+    kept = filter_people(people, frozenset({"qt-tfsa-casey"}))
+    assert [p.id for p in kept] == ["casey"]

@@ -50,6 +50,10 @@ addopts = "-ra"
 source = ["moneytor"]
 branch = true
 
+[tool.coverage.report]
+# The untested remainder is defensive guards that cannot trigger in a test run.
+fail_under = 99
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

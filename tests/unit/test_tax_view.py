@@ -115,3 +115,11 @@ def test_unknown_and_cash_explain_themselves() -> None:
         _fit(TaxKind.CASH, Income()), VALUE, private=False
     )
     assert tax_view.cell_text(None) == "—"
+
+
+def test_trust_tooltip_warns_about_return_of_capital() -> None:
+    from moneytor.tax.fit import TaxFit
+
+    fit = TaxFit(kind=TaxKind.TRUST, income=Income())
+    text = tax_view.tooltip_html(fit, Money.of("100", Currency.CAD), private=False)
+    assert "return of capital" in text
